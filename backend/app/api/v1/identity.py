@@ -13,6 +13,7 @@ from app.auth.principals import AdminIdentity, AdminPrincipal
 from app.core.config import Settings, get_settings
 from app.database.models import AdminMembership, AdminUser, Agent, AgentCredential, Organization
 from app.database.session import get_db_session
+from app.repositories.tenant import TenantScopedRepository
 from app.schemas.identity import (
     AgentCreate,
     AgentRead,
@@ -61,11 +62,9 @@ def _audit(
 
 
 async def _get_agent(
-    session: AsyncSession, organization_id: uuid.UUID, agent_id: uuid.UUID
+    session: AsyncSession, principal: AdminPrincipal, agent_id: uuid.UUID
 ) -> Agent:
-    agent = await session.scalar(
-        select(Agent).where(Agent.id == agent_id, Agent.organization_id == organization_id)
-    )
+    agent = await TenantScopedRepository(session, principal, Agent).get_by_id(agent_id)
     if agent is None:
         raise HTTPException(status_code=404, detail={"code": "AGENT_NOT_FOUND"})
     return agent
@@ -160,8 +159,7 @@ async def create_agent(
         owner_admin_membership_id=principal.membership_id,
         status="pending",
     )
-    session.add(agent)
-    await session.flush()
+    await TenantScopedRepository(session, principal, Agent).add(agent)
     _audit(
         session,
         request,
@@ -184,17 +182,12 @@ async def list_agents(
 ) -> dict[str, Any]:
     if limit < 1 or limit > 200:
         raise HTTPException(status_code=422, detail={"code": "INVALID_LIMIT"})
-    agents = await session.scalars(
-        select(Agent)
-        .where(Agent.organization_id == principal.organization_id)
-        .order_by(Agent.created_at.desc())
-        .limit(limit)
+    agents = await TenantScopedRepository(session, principal, Agent).list(
+        limit=limit, order_by=Agent.created_at.desc()
     )
     return {
         "data": {
-            "items": [
-                AgentRead.model_validate(agent).model_dump(mode="json") for agent in agents.all()
-            ],
+            "items": [AgentRead.model_validate(agent).model_dump(mode="json") for agent in agents],
             "next_cursor": None,
         }
     }
@@ -206,7 +199,7 @@ async def get_agent(
     principal: AdminPrincipal = Depends(get_admin_principal),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    agent = await _get_agent(session, principal.organization_id, agent_id)
+    agent = await _get_agent(session, principal, agent_id)
     return {"data": AgentRead.model_validate(agent).model_dump(mode="json")}
 
 
@@ -218,7 +211,7 @@ async def update_agent(
     principal: AdminPrincipal = Depends(require_admin_roles("owner", "admin")),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    agent = await _get_agent(session, principal.organization_id, agent_id)
+    agent = await _get_agent(session, principal, agent_id)
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail={"code": "EMPTY_UPDATE"})
@@ -237,21 +230,13 @@ async def activate_agent(
     principal: AdminPrincipal = Depends(require_admin_roles("owner", "admin")),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    agent = await _get_agent(session, principal.organization_id, agent_id)
+    agent = await _get_agent(session, principal, agent_id)
     if agent.status not in {"pending", "disabled"}:
         raise HTTPException(status_code=409, detail={"code": "INVALID_AGENT_STATE"})
-    active_credential = await session.scalar(
-        select(AgentCredential.id)
-        .where(
-            AgentCredential.organization_id == principal.organization_id,
-            AgentCredential.agent_id == agent.id,
-            AgentCredential.status == "active",
-            (
-                AgentCredential.expires_at.is_(None)
-                | (AgentCredential.expires_at > datetime.now(UTC))
-            ),
-        )
-        .limit(1)
+    active_credential = await TenantScopedRepository(session, principal, AgentCredential).first(
+        AgentCredential.agent_id == agent.id,
+        AgentCredential.status == "active",
+        (AgentCredential.expires_at.is_(None) | (AgentCredential.expires_at > datetime.now(UTC))),
     )
     if active_credential is None:
         raise HTTPException(status_code=409, detail={"code": "ACTIVE_CREDENTIAL_REQUIRED"})
@@ -271,7 +256,7 @@ async def disable_agent(
     principal: AdminPrincipal = Depends(require_admin_roles("owner", "admin")),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    agent = await _get_agent(session, principal.organization_id, agent_id)
+    agent = await _get_agent(session, principal, agent_id)
     if agent.status in {"disabled", "revoked"}:
         raise HTTPException(status_code=409, detail={"code": "INVALID_AGENT_STATE"})
     agent.status = "disabled"
@@ -289,18 +274,16 @@ async def revoke_agent(
     principal: AdminPrincipal = Depends(require_admin_roles("owner")),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    agent = await _get_agent(session, principal.organization_id, agent_id)
+    agent = await _get_agent(session, principal, agent_id)
     if agent.status == "revoked":
         raise HTTPException(status_code=409, detail={"code": "INVALID_AGENT_STATE"})
     now = datetime.now(UTC)
     agent.status = "revoked"
     agent.revoked_at = now
-    credentials = await session.scalars(
-        select(AgentCredential).where(
-            AgentCredential.organization_id == principal.organization_id,
-            AgentCredential.agent_id == agent.id,
-            AgentCredential.status == "active",
-        )
+    credentials = await TenantScopedRepository(session, principal, AgentCredential).list(
+        AgentCredential.agent_id == agent.id,
+        AgentCredential.status == "active",
+        limit=200,
     )
     for credential in credentials:
         credential.status = "revoked"
@@ -318,20 +301,16 @@ async def list_credentials(
     principal: AdminPrincipal = Depends(require_admin_roles("owner", "admin", "auditor")),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    await _get_agent(session, principal.organization_id, agent_id)
-    credentials = await session.scalars(
-        select(AgentCredential)
-        .where(
-            AgentCredential.organization_id == principal.organization_id,
-            AgentCredential.agent_id == agent_id,
-        )
-        .order_by(AgentCredential.created_at.desc())
+    await _get_agent(session, principal, agent_id)
+    credentials = await TenantScopedRepository(session, principal, AgentCredential).list(
+        AgentCredential.agent_id == agent_id,
+        limit=200,
+        order_by=AgentCredential.created_at.desc(),
     )
     return {
         "data": {
             "items": [
-                CredentialRead.model_validate(item).model_dump(mode="json")
-                for item in credentials.all()
+                CredentialRead.model_validate(item).model_dump(mode="json") for item in credentials
             ],
             "next_cursor": None,
         }
@@ -348,7 +327,7 @@ async def create_credential(
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    agent = await _get_agent(session, principal.organization_id, agent_id)
+    agent = await _get_agent(session, principal, agent_id)
     if agent.status in {"disabled", "revoked"}:
         raise HTTPException(status_code=409, detail={"code": "AGENT_NOT_ELIGIBLE_FOR_CREDENTIAL"})
     expires_at = payload.expires_at or datetime.now(UTC) + timedelta(
@@ -395,13 +374,10 @@ async def rotate_credential(
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    agent = await _get_agent(session, principal.organization_id, agent_id)
-    old = await session.scalar(
-        select(AgentCredential).where(
-            AgentCredential.id == credential_id,
-            AgentCredential.organization_id == principal.organization_id,
-            AgentCredential.agent_id == agent_id,
-        )
+    agent = await _get_agent(session, principal, agent_id)
+    old = await TenantScopedRepository(session, principal, AgentCredential).first(
+        AgentCredential.id == credential_id,
+        AgentCredential.agent_id == agent_id,
     )
     if old is None:
         raise HTTPException(status_code=404, detail={"code": "CREDENTIAL_NOT_FOUND"})
@@ -459,13 +435,10 @@ async def revoke_credential(
     principal: AdminPrincipal = Depends(require_admin_roles("owner", "admin")),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    await _get_agent(session, principal.organization_id, agent_id)
-    credential = await session.scalar(
-        select(AgentCredential).where(
-            AgentCredential.id == credential_id,
-            AgentCredential.organization_id == principal.organization_id,
-            AgentCredential.agent_id == agent_id,
-        )
+    await _get_agent(session, principal, agent_id)
+    credential = await TenantScopedRepository(session, principal, AgentCredential).first(
+        AgentCredential.id == credential_id,
+        AgentCredential.agent_id == agent_id,
     )
     if credential is None:
         raise HTTPException(status_code=404, detail={"code": "CREDENTIAL_NOT_FOUND"})

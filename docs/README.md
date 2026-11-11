@@ -13,3 +13,5 @@ The Phase 1 design contract is maintained in these documents:
 Architecture decisions are recorded under [`adr/`](adr/). If an implementation
 requires resolving an open security-sensitive decision, record it in an ADR
 before relying on that decision in authorization or execution code.
+
+Milestone 4 request authentication and tenant-scoping rationale: [ADR 0004](adr/0004-authentication-and-tenant-scoping.md).

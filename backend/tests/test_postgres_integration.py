@@ -267,3 +267,77 @@ async def test_agent_credential_overlap_deadline_is_enforced(engine: AsyncEngine
         with pytest.raises(HTTPException) as exc:
             await authenticate_agent_token(session, token)
         assert exc.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_tenant_scoped_repository_hides_other_organization_agent(engine: AsyncEngine) -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.auth.principals import AdminPrincipal
+    from app.database.models import Agent
+    from app.repositories.tenant import TenantScopedRepository
+
+    organization_a = uuid.uuid4()
+    organization_b = uuid.uuid4()
+    agent_b = uuid.uuid4()
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO organizations (id, name, slug) VALUES (:id, 'Repo Tenant A', :slug)"),
+            {"id": organization_a, "slug": f"repo-tenant-a-{organization_a}"},
+        )
+        await connection.execute(
+            text("INSERT INTO organizations (id, name, slug) VALUES (:id, 'Repo Tenant B', :slug)"),
+            {"id": organization_b, "slug": f"repo-tenant-b-{organization_b}"},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO agents (id, organization_id, name) VALUES (:id, :org, 'tenant-b-agent')"
+            ),
+            {"id": agent_b, "org": organization_b},
+        )
+
+    principal_a = AdminPrincipal(
+        admin_user_id=uuid.uuid4(),
+        membership_id=uuid.uuid4(),
+        organization_id=organization_a,
+        role="admin",
+        issuer="https://issuer.example",
+        subject="tenant-a-admin",
+    )
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        repository = TenantScopedRepository(session, principal_a, Agent)
+        assert await repository.get_by_id(agent_b) is None
+        assert await repository.list(limit=50) == []
+
+
+@pytest.mark.asyncio
+async def test_tenant_scoped_repository_rejects_cross_tenant_insert(engine: AsyncEngine) -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.auth.principals import AgentPrincipal
+    from app.database.models import Agent
+    from app.repositories.tenant import TenantScopedRepository
+
+    organization_a = uuid.uuid4()
+    organization_b = uuid.uuid4()
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO organizations (id, name, slug) VALUES (:id, 'Insert Tenant A', :slug)"
+            ),
+            {"id": organization_a, "slug": f"insert-tenant-a-{organization_a}"},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO organizations (id, name, slug) VALUES (:id, 'Insert Tenant B', :slug)"
+            ),
+            {"id": organization_b, "slug": f"insert-tenant-b-{organization_b}"},
+        )
+
+    principal = AgentPrincipal(organization_a, uuid.uuid4(), uuid.uuid4())
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        repository = TenantScopedRepository(session, principal, Agent)
+        with pytest.raises(ValueError, match="does not match authenticated tenant"):
+            await repository.add(Agent(organization_id=organization_b, name="cross-tenant"))

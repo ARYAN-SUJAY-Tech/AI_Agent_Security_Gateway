@@ -7,17 +7,20 @@ and persist security audit events.
 
 ## Current implementation status
 
-- **Milestone 1 — Application foundation:** implemented and locally validated
-  by the project owner (FastAPI foundation, configuration, structured request
-  logging, bounded async PostgreSQL connectivity, health checks, Docker Compose,
-  CI, and baseline tests).
-- **Milestone 2 — Database architecture:** SQLAlchemy models and six Alembic
-  migration revisions are implemented. Apply and validate the migrations
-  against the local PostgreSQL container before treating this milestone as
-  complete.
-- Agent authentication, control-plane APIs, authorization evaluation, MCP
-  mediation, and protected tool execution are later milestones and are not
-  implemented merely by adding these database tables.
+- **Milestone 1 — Application foundation:** implemented; local health checks,
+  Docker Compose startup, and baseline tests were validated.
+- **Milestone 2 — Database architecture:** implemented with SQLAlchemy models
+  and seven Alembic revisions, including credential rotation.
+- **Milestone 3 — Identity and credentials:** implemented with administrator
+  OIDC validation, tenant membership resolution, agent lifecycle APIs, and
+  one-time opaque agent credentials.
+- **Milestone 4 — Authentication and tenant isolation:** implemented with a
+  request-scoped agent authentication dependency, verified tenant context,
+  and tenant-scoped repository primitives. Run the full local and PostgreSQL
+  integration test instructions below before merging this milestone.
+- **Not yet implemented:** permission evaluation, tool/upstream governance,
+  MCP mediation, and protected tool execution. Authentication does not imply
+  authorization, and this milestone does not expose an MCP execution route.
 
 ## Requirements
 
@@ -136,8 +139,10 @@ rationales are recorded in `docs/adr/`.
 ### PostgreSQL integration tests (dedicated test database only)
 
 The default test suite intentionally does not connect to or mutate a database.
-Three opt-in tests apply migrations and verify cross-tenant foreign-key rejection
-and audit append-only triggers. Create a separate disposable database first:
+Seven opt-in tests apply migrations and verify cross-tenant foreign-key rejection,
+audit append-only triggers, credential authentication/revocation, credential
+overlap enforcement, and tenant-scoped repository isolation. Create a separate
+disposable database first:
 
 ```bash
 docker compose exec postgres createdb -U asg asg_test
@@ -226,3 +231,14 @@ The new migration is `0007_credential_rotation`, which adds a bounded
 credential-overlap deadline. OIDC settings may remain unset during local
 health-check development, but all administrator control-plane operations
 will remain unavailable until a trusted provider is configured.
+
+
+## Milestone 4: authentication and tenant isolation
+
+Milestone 4 adds request-scoped agent authentication, a typed tenant context
+derived from verified principals, and tenant-scoped repository primitives
+for tenant-owned records. The agent dependency is intentionally attached to
+protected routes rather than installed as global middleware: it performs a
+live database credential/status check and should not affect health or human
+administrator routes. Agent authentication remains separate from tool
+authorization; no tool execution route is enabled by this milestone.

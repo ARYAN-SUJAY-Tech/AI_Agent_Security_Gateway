@@ -13,7 +13,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.principals import AdminIdentity, AdminPrincipal
+from app.auth.principals import AdminIdentity, AdminPrincipal, TenantContext
 from app.core.config import Settings, get_settings
 from app.database.models import AdminMembership, AdminUser, Organization
 from app.database.session import get_db_session
@@ -91,11 +91,9 @@ async def _decode_admin_token(token: str, settings: Settings) -> dict[str, Any]:
         )
         if not isinstance(claims, dict):
             raise ValueError("Invalid token claims")
-
         subject = claims.get("sub")
         if not isinstance(subject, str) or not subject:
             raise ValueError("Invalid subject")
-
         return cast(dict[str, Any], claims)
     except HTTPException:
         raise
@@ -182,6 +180,11 @@ async def get_admin_principal(
         identity.subject,
     )
     request.state.admin_principal = principal
+    request.state.tenant_context = TenantContext(
+        organization_id=principal.organization_id,
+        principal_type="admin",
+        principal_id=principal.admin_user_id,
+    )
     return principal
 
 
