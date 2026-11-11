@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-agent-security-gateway"
+version = "0.1.0"
+description = "A tenant-aware, policy-enforcing gateway for AI agent tool execution."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = { text = "Proprietary" }
+authors = [{ name = "AI Agent Security Gateway contributors" }]
+dependencies = [
+  "fastapi==0.121.3",
+  "uvicorn[standard]==0.38.0",
+  "pydantic==2.12.4",
+  "pydantic-settings==2.11.0",
+  "python-dotenv==1.2.1",
+  "SQLAlchemy[asyncio]==2.0.44",
+  "asyncpg==0.30.0",
+  "anyio==4.10.0",
+  "alembic==1.17.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx==0.28.1",
+  "pytest==8.4.2",
+  "pytest-asyncio==1.2.0",
+  "ruff==0.14.5",
+  "mypy==1.18.2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["backend/tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["backend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "backend"
+plugins = ["pydantic.mypy"]
