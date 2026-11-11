@@ -32,6 +32,7 @@ def test_phase_one_migration_chain_is_complete_and_ordered() -> None:
         "0004_tool_registry.py",
         "0005_policies.py",
         "0006_audit.py",
+        "0007_credential_rotation.py",
     ]
 
     actual = sorted(path.name for path in versions.glob("*.py"))
@@ -58,6 +59,10 @@ def test_phase_one_migration_chain_is_complete_and_ordered() -> None:
         "0006_audit.py": (
             "0006_audit",
             "0005_policies",
+        ),
+        "0007_credential_rotation.py": (
+            "0007_credential_rotation",
+            "0006_audit",
         ),
     }
 

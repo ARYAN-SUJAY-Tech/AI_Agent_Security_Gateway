@@ -20,6 +20,8 @@ dependencies = [
   "asyncpg==0.30.0",
   "alembic==1.17.1",
   "anyio==4.10.0",
+  "httpx==0.28.1",
+  "PyJWT[crypto]==2.10.1",
 ]
 
 [project.optional-dependencies]
@@ -47,6 +49,13 @@ src = ["backend"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]
+
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "app.auth.admin.require_admin_roles",
+]
 
 [tool.mypy]
 python_version = "3.12"

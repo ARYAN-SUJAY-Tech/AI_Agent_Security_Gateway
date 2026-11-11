@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.health import router as health_router
+from app.api.v1.identity import router as identity_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.database.session import create_database_resources
@@ -26,18 +27,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title=resolved_settings.app_name,
-        version="0.1.0",
+        version="0.3.0",
         description=(
-            "Milestone 1 foundation for a multi-tenant AI agent security gateway. "
-            "Security and MCP control-plane operations are introduced in later milestones."
+            "A tenant-aware, policy-enforcing gateway for AI agent tool execution. "
+            "This release includes administrator identity mapping and agent credential lifecycle foundations."
         ),
         docs_url="/docs" if resolved_settings.app_env != "production" else None,
         redoc_url="/redoc" if resolved_settings.app_env != "production" else None,
         openapi_url="/openapi.json" if resolved_settings.app_env != "production" else None,
         lifespan=lifespan,
     )
+    application.dependency_overrides[get_settings] = lambda: resolved_settings
     application.add_middleware(RequestContextMiddleware, settings=resolved_settings)
     application.include_router(health_router)
+    application.include_router(identity_router)
     return application
 
 

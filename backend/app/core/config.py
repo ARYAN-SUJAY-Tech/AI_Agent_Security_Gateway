@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        env_ignore_empty=True,
     )
 
     app_name: str = Field(default="AI Agent Security Gateway", min_length=1, max_length=120)
@@ -28,8 +30,36 @@ class Settings(BaseSettings):
     db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=86400)
     db_connect_timeout_seconds: int = Field(default=5, ge=1, le=60)
 
+    # Administrator OIDC validation is disabled until all trust parameters are configured.
+    admin_oidc_issuer: str | None = Field(default=None, min_length=8, max_length=500)
+    admin_oidc_audience: str | None = Field(default=None, min_length=1, max_length=255)
+    admin_oidc_jwks_url: str | None = Field(default=None, min_length=8, max_length=1000)
+    admin_oidc_allowed_algorithm: Literal["RS256"] = "RS256"
+    admin_oidc_jwks_timeout_seconds: int = Field(default=5, ge=1, le=30)
+    credential_secret_ttl_days: int = Field(default=90, ge=1, le=365)
+    credential_rotation_max_overlap_seconds: int = Field(default=3600, ge=0, le=86400)
+
     request_id_header: str = Field(default="X-Request-ID", min_length=1, max_length=64)
     correlation_id_header: str = Field(default="X-Correlation-ID", min_length=1, max_length=64)
+
+    @field_validator("admin_oidc_issuer", "admin_oidc_jwks_url")
+    @classmethod
+    def validate_oidc_urls(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        parsed = urlparse(value)
+        local_http = parsed.scheme == "http" and parsed.hostname in {
+            "localhost",
+            "127.0.0.1",
+            "::1",
+        }
+        if parsed.scheme != "https" and not local_http:
+            raise ValueError(
+                "OIDC issuer and JWKS URL must use HTTPS (HTTP is allowed only for localhost)"
+            )
+        if not parsed.netloc:
+            raise ValueError("OIDC URL must include a host")
+        return value
 
     @field_validator("request_id_header", "correlation_id_header")
     @classmethod

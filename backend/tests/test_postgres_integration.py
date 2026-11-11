@@ -11,6 +11,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -175,3 +176,94 @@ async def test_audit_events_reject_update_delete_and_truncate(engine: AsyncEngin
             with pytest.raises(DBAPIError):
                 await connection.execute(statement, parameters)
             await transaction.rollback()
+
+
+@pytest.mark.asyncio
+async def test_agent_credential_authentication_and_revocation_are_live(engine: AsyncEngine) -> None:
+    from datetime import datetime, timedelta
+
+    from fastapi import HTTPException
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.database.models import Agent
+    from app.services.credentials import authenticate_agent_token, issue_credential
+
+    organization_id = uuid.uuid4()
+    agent_id = uuid.uuid4()
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO organizations (id, name, slug) VALUES (:id, 'Credential Tenant', :slug)"
+            ),
+            {"id": organization_id, "slug": f"credential-tenant-{organization_id}"},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO agents (id, organization_id, name, status) VALUES (:id, :org, 'credential-agent', 'active')"
+            ),
+            {"id": agent_id, "org": organization_id},
+        )
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        agent = await session.get(Agent, agent_id)
+        assert agent is not None
+        credential, token = await issue_credential(
+            session,
+            organization_id=organization_id,
+            agent=agent,
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+        await session.commit()
+        principal = await authenticate_agent_token(session, token)
+        assert principal.agent_id == agent_id
+        assert principal.organization_id == organization_id
+        credential.status = "revoked"
+        credential.revoked_at = datetime.now(UTC)
+        await session.commit()
+        with pytest.raises(HTTPException) as exc:
+            await authenticate_agent_token(session, token)
+        assert exc.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_agent_credential_overlap_deadline_is_enforced(engine: AsyncEngine) -> None:
+    from datetime import datetime, timedelta
+
+    from fastapi import HTTPException
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.database.models import Agent
+    from app.services.credentials import authenticate_agent_token, issue_credential
+
+    organization_id = uuid.uuid4()
+    agent_id = uuid.uuid4()
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO organizations (id, name, slug) VALUES (:id, 'Overlap Tenant', :slug)"
+            ),
+            {"id": organization_id, "slug": f"overlap-tenant-{organization_id}"},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO agents (id, organization_id, name, status) VALUES (:id, :org, 'overlap-agent', 'active')"
+            ),
+            {"id": agent_id, "org": organization_id},
+        )
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        agent = await session.get(Agent, agent_id)
+        assert agent is not None
+        credential, token = await issue_credential(
+            session,
+            organization_id=organization_id,
+            agent=agent,
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+        credential.revokes_at = datetime.now(UTC) - timedelta(seconds=1)
+        await session.commit()
+        with pytest.raises(HTTPException) as exc:
+            await authenticate_agent_token(session, token)
+        assert exc.value.status_code == 401

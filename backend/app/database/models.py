@@ -181,6 +181,12 @@ class AgentCredential(Base):
             name="fk_agent_credentials_agent_org",
         ),
         Index("ix_agent_credentials_agent_status", "organization_id", "agent_id", "status"),
+        Index(
+            "ix_agent_credentials_revokes_at",
+            "status",
+            "revokes_at",
+            postgresql_where=text("revokes_at IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -196,6 +202,7 @@ class AgentCredential(Base):
     created_at: Mapped[datetime] = created_at_column()
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revokes_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

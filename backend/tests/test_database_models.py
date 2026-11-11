@@ -57,6 +57,7 @@ def test_credentials_do_not_define_a_plaintext_secret_column() -> None:
     assert "credential_fingerprint" in columns
     assert "secret" not in columns
     assert "raw_secret" not in columns
+    assert "revokes_at" in columns
 
 
 def test_resource_scope_schema_is_postgresql_jsonb() -> None:

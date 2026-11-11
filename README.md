@@ -154,3 +154,75 @@ ASG_TEST_DATABASE_URL='postgresql+asyncpg://asg:<password>@127.0.0.1:5432/asg_te
 Do not point `ASG_TEST_DATABASE_URL` at a database containing application data.
 The integration tests apply Alembic migrations and insert test records. The
 three tests are skipped when the variable is not set.
+
+## Milestone 3: identity and credentials
+
+Milestone 3 adds administrator OIDC validation, tenant membership resolution,
+agent registration and lifecycle APIs, and one-time opaque agent credentials.
+The administrator control plane fails closed with
+`ADMIN_IDENTITY_PROVIDER_NOT_CONFIGURED` until `ADMIN_OIDC_ISSUER`,
+`ADMIN_OIDC_AUDIENCE`, and `ADMIN_OIDC_JWKS_URL` are configured. Only RS256 is
+accepted by this initial profile. Configure these values from a trusted
+identity-provider configuration; never accept issuer or JWKS URLs from API
+requests.
+
+The first organization owner is provisioned out-of-band after the OIDC
+provider is configured. From the repository root, with `PYTHONPATH=backend`
+and a valid `DATABASE_URL` in the environment, run:
+
+```bash
+python -m app.cli.bootstrap_organization \
+  --name "Example Organization" \
+  --slug example-organization \
+  --issuer "https://identity.example.com/" \
+  --subject "the-exact-oidc-sub-claim" \
+  --email "owner@example.com"
+```
+
+The `--issuer` value must exactly match the token `iss` claim and the
+`--subject` value must exactly match the token `sub` claim. The command creates
+an organization and an owner membership; it does not create or authenticate an
+identity-provider account.
+
+Agent credentials are returned once as
+`asg_live_<credential-uuid>.<random-secret>`. Store the complete value in a
+secret manager. Only SHA-256 verifiers and a token fingerprint are stored in
+PostgreSQL. Because these secrets are generated from 256 bits of CSPRNG
+entropy, this verifier is not intended for human passwords. Authentication
+checks credential, agent, and organization status against PostgreSQL on every
+request. Rotate credentials with a bounded overlap; the old credential is
+rejected at its `revokes_at` deadline.
+
+### Control-plane routes
+
+- `GET /api/v1/me`
+- `GET /api/v1/organizations`
+- `GET /api/v1/organizations/{organization_id}`
+- `POST /api/v1/agents`
+- `GET /api/v1/agents`
+- `GET /api/v1/agents/{agent_id}`
+- `PATCH /api/v1/agents/{agent_id}`
+- `POST /api/v1/agents/{agent_id}/activate`
+- `POST /api/v1/agents/{agent_id}/disable`
+- `POST /api/v1/agents/{agent_id}/revoke`
+- `GET /api/v1/agents/{agent_id}/credentials`
+- `POST /api/v1/agents/{agent_id}/credentials`
+- `POST /api/v1/agents/{agent_id}/credentials/{credential_id}/rotate`
+- `POST /api/v1/agents/{agent_id}/credentials/{credential_id}/revoke`
+
+Tenant-scoped routes require `X-Organization-ID`; the value is only a
+selector and is checked against the authenticated administrator's active
+membership. The first credential issuance/rotation response is marked
+`Cache-Control: no-store, private` and must not be logged or retained in
+application telemetry.
+
+Apply the new migration before using the new credential lifecycle:
+
+```bash
+docker compose exec api alembic upgrade head
+```
+
+The new migration is `0007_credential_rotation`, which adds a bounded
+credential-overlap deadline. OIDC settings may remain unset during local
+health-check development, but all administrator control-plane operations
+will remain unavailable until a trusted provider is configured.
