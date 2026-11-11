@@ -39,8 +39,7 @@ class TenantScopedRepository[ModelT: DeclarativeBase]:
         self._model = model
         self._organization_id = principal.organization_id
 
-        # Mapper validation guarantees these attributes exist.
-        # getattr avoids mypy errors on dynamically mapped model attributes.
+        # Resolve validated mapped attributes without generic attribute errors.
         id_attribute_name = "id"
         organization_attribute_name = "organization_id"
 

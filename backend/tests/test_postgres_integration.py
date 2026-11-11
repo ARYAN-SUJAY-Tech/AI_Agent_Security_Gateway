@@ -341,3 +341,163 @@ async def test_tenant_scoped_repository_rejects_cross_tenant_insert(engine: Asyn
         repository = TenantScopedRepository(session, principal, Agent)
         with pytest.raises(ValueError, match="does not match authenticated tenant"):
             await repository.add(Agent(organization_id=organization_b, name="cross-tenant"))
+
+
+@pytest.mark.asyncio
+async def test_tool_operation_authorization_and_deny_override_are_audited(
+    engine: AsyncEngine,
+) -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.auth.principals import AgentPrincipal
+    from app.authorization.service import authorize_tool_operation
+    from app.database.models import (
+        Agent,
+        AgentCredential,
+        AgentPermissionGrant,
+        Organization,
+        Permission,
+        Tool,
+        ToolPermissionRequirement,
+        UpstreamServer,
+    )
+
+    organization_id = uuid.uuid4()
+    agent_id = uuid.uuid4()
+    credential_id = uuid.uuid4()
+    upstream_id = uuid.uuid4()
+    tool_id = uuid.uuid4()
+    permission_id = uuid.uuid4()
+    resource_id = "customer-record-1001"
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        try:
+            session.add(
+                Organization(
+                    id=organization_id,
+                    name="Authorization Tenant",
+                    slug=f"authorization-tenant-{organization_id}",
+                )
+            )
+            await session.flush()
+            session.add(
+                Agent(
+                    id=agent_id,
+                    organization_id=organization_id,
+                    name="authorization-agent",
+                    status="active",
+                )
+            )
+            session.add(
+                AgentCredential(
+                    id=credential_id,
+                    organization_id=organization_id,
+                    agent_id=agent_id,
+                    credential_type="opaque_secret",
+                    credential_fingerprint=f"test-{credential_id}",
+                    secret_hash="not-a-real-secret-hash",
+                    status="active",
+                )
+            )
+            session.add(
+                UpstreamServer(
+                    id=upstream_id,
+                    organization_id=organization_id,
+                    name="authorization-upstream",
+                    transport="streamable_http",
+                    endpoint_url="https://example.invalid/mcp",
+                    status="active",
+                )
+            )
+            session.add(
+                Permission(
+                    id=permission_id,
+                    code=f"test.records.read.{permission_id}",
+                    description="Test permission for authorization integration.",
+                )
+            )
+            await session.flush()
+            session.add(
+                Tool(
+                    id=tool_id,
+                    organization_id=organization_id,
+                    upstream_server_id=upstream_id,
+                    public_name="records.lookup",
+                    upstream_name="lookup",
+                    input_schema={"type": "object"},
+                    status="active",
+                )
+            )
+            session.add(
+                ToolPermissionRequirement(
+                    id=uuid.uuid4(),
+                    organization_id=organization_id,
+                    tool_id=tool_id,
+                    operation="read",
+                    permission_id=permission_id,
+                    resource_type="customer_record",
+                )
+            )
+            session.add(
+                AgentPermissionGrant(
+                    id=uuid.uuid4(),
+                    organization_id=organization_id,
+                    agent_id=agent_id,
+                    permission_id=permission_id,
+                    effect="allow",
+                    resource_type="customer_record",
+                    resource_scope={"mode": "allowlist", "resource_ids": [resource_id]},
+                )
+            )
+            await session.flush()
+
+            principal = AgentPrincipal(
+                organization_id=organization_id,
+                agent_id=agent_id,
+                credential_id=credential_id,
+            )
+            allowed = await authorize_tool_operation(
+                session,
+                principal=principal,
+                tool_id=tool_id,
+                operation="read",
+                resource_id=resource_id,
+            )
+            assert allowed.decision.allowed is True
+            assert allowed.decision.reason_code == "AUTHORIZED"
+
+            session.add(
+                AgentPermissionGrant(
+                    id=uuid.uuid4(),
+                    organization_id=organization_id,
+                    agent_id=agent_id,
+                    permission_id=permission_id,
+                    effect="deny",
+                    resource_type="customer_record",
+                    resource_scope={"mode": "allowlist", "resource_ids": [resource_id]},
+                )
+            )
+            await session.flush()
+            denied = await authorize_tool_operation(
+                session,
+                principal=principal,
+                tool_id=tool_id,
+                operation="read",
+                resource_id=resource_id,
+            )
+            assert denied.decision.allowed is False
+            assert denied.decision.reason_code == "EXPLICIT_DENY"
+
+            audit_rows = await session.scalars(
+                text(
+                    "SELECT reason_code FROM audit_events "
+                    "WHERE organization_id = :organization_id "
+                    "AND event_type = 'authorization.decision' "
+                    "ORDER BY occurred_at"
+                ),
+                {"organization_id": organization_id},
+            )
+            assert list(audit_rows.all()) == ["AUTHORIZED", "EXPLICIT_DENY"]
+        finally:
+            await session.rollback()

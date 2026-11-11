@@ -1,0 +1,367 @@
+"""Database-backed authorization orchestration.
+
+The service resolves trusted tool-operation requirements, loads current
+organization-scoped grants, evaluates them, and appends a minimized audit
+record. The service commits its dedicated authorization transaction before
+returning, making the decision audit durable before protected execution.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import cast
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.principals import AgentPrincipal
+from app.authorization.engine import (
+    AuthorizationRequest,
+    AuthorizationResult,
+    Effect,
+    PermissionEffect,
+    PolicyRule,
+    ScopedGrant,
+    evaluate_authorization,
+)
+from app.database.models import (
+    Agent,
+    AgentCredential,
+    AgentPermissionGrant,
+    AgentRoleAssignment,
+    AuditEvent,
+    Organization,
+    Permission,
+    Policy,
+    RolePermission,
+    Tool,
+    ToolPermissionRequirement,
+    UpstreamServer,
+)
+
+
+class AuthorizationAuditError(RuntimeError):
+    """Raised when an authorization decision cannot be appended to audit."""
+
+
+async def authorize_tool_operation(
+    session: AsyncSession,
+    *,
+    principal: AgentPrincipal,
+    tool_id: uuid.UUID,
+    operation: str,
+    resource_id: str | None = None,
+    resource_namespace: str | None = None,
+    correlation_id: uuid.UUID | None = None,
+    request_id: str | None = None,
+) -> AuthorizationResult:
+    """Authorize one tool operation using only gateway-owned requirements.
+
+    The permission code is resolved from ``tool_permission_requirements``;
+    it is never accepted from the agent. Agent, credential, organization,
+    tool, and upstream status are rechecked from the database. The service
+    commits a dedicated authorization transaction before returning; callers
+    must not reuse this session for unrelated uncommitted work.
+    """
+    now = datetime.now(UTC)
+    correlation = correlation_id or uuid.uuid4()
+
+    identity_is_active = await session.scalar(
+        select(AgentCredential.id)
+        .join(
+            Agent,
+            (Agent.id == AgentCredential.agent_id)
+            & (Agent.organization_id == AgentCredential.organization_id),
+        )
+        .join(Organization, Organization.id == Agent.organization_id)
+        .where(
+            AgentCredential.id == principal.credential_id,
+            AgentCredential.agent_id == principal.agent_id,
+            AgentCredential.organization_id == principal.organization_id,
+            AgentCredential.status == "active",
+            (AgentCredential.expires_at.is_(None)) | (AgentCredential.expires_at > now),
+            (AgentCredential.revokes_at.is_(None)) | (AgentCredential.revokes_at > now),
+            Agent.status == "active",
+            Organization.status == "active",
+        )
+    )
+    if identity_is_active is None:
+        denied_request = AuthorizationRequest(
+            organization_id=principal.organization_id,
+            agent_id=principal.agent_id,
+            permission_code="",
+            resource_type="",
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+        )
+        denied_result = evaluate_authorization(
+            denied_request,
+            role_effects=[],
+            scoped_grants=[],
+            policies=[],
+            evaluated_at=now,
+        )
+        return await _audit_result(
+            session,
+            principal=principal,
+            result=denied_result,
+            correlation_id=correlation,
+            request_id=request_id,
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+            reason_override="PRINCIPAL_INACTIVE_OR_CREDENTIAL_INVALID",
+        )
+
+    tool_result = await session.execute(
+        select(Tool, UpstreamServer)
+        .join(
+            UpstreamServer,
+            (UpstreamServer.id == Tool.upstream_server_id)
+            & (UpstreamServer.organization_id == Tool.organization_id),
+        )
+        .where(
+            Tool.id == tool_id,
+            Tool.organization_id == principal.organization_id,
+            Tool.status == "active",
+            UpstreamServer.status == "active",
+        )
+    )
+    tool_row = tool_result.one_or_none()
+    if tool_row is None:
+        request = AuthorizationRequest(
+            organization_id=principal.organization_id,
+            agent_id=principal.agent_id,
+            permission_code="",
+            resource_type="",
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+        )
+        decision = evaluate_authorization(
+            request,
+            role_effects=[],
+            scoped_grants=[],
+            policies=[],
+            evaluated_at=now,
+        )
+        return await _audit_result(
+            session,
+            principal=principal,
+            result=decision,
+            correlation_id=correlation,
+            request_id=request_id,
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+            reason_override="TOOL_NOT_AVAILABLE",
+        )
+
+    requirement_result = await session.scalars(
+        select(ToolPermissionRequirement).where(
+            ToolPermissionRequirement.organization_id == principal.organization_id,
+            ToolPermissionRequirement.tool_id == tool_id,
+            ToolPermissionRequirement.operation == operation,
+        )
+    )
+    requirements = list(requirement_result.all())
+    if len(requirements) != 1:
+        request = AuthorizationRequest(
+            organization_id=principal.organization_id,
+            agent_id=principal.agent_id,
+            permission_code="",
+            resource_type="",
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+        )
+        decision = evaluate_authorization(
+            request,
+            role_effects=[],
+            scoped_grants=[],
+            policies=[],
+            evaluated_at=now,
+        )
+        return await _audit_result(
+            session,
+            principal=principal,
+            result=decision,
+            correlation_id=correlation,
+            request_id=request_id,
+            tool_id=tool_id,
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+            reason_override="TOOL_PERMISSION_MAPPING_MISSING_OR_AMBIGUOUS",
+        )
+
+    requirement = requirements[0]
+    permission = await session.scalar(
+        select(Permission).where(Permission.id == requirement.permission_id)
+    )
+    if permission is None:
+        request = AuthorizationRequest(
+            organization_id=principal.organization_id,
+            agent_id=principal.agent_id,
+            permission_code="",
+            resource_type=requirement.resource_type,
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+        )
+        decision = evaluate_authorization(
+            request,
+            role_effects=[],
+            scoped_grants=[],
+            policies=[],
+            evaluated_at=now,
+        )
+        return await _audit_result(
+            session,
+            principal=principal,
+            result=decision,
+            correlation_id=correlation,
+            request_id=request_id,
+            tool_id=tool_id,
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+            reason_override="PERMISSION_CONFIGURATION_INVALID",
+        )
+
+    request = AuthorizationRequest(
+        organization_id=principal.organization_id,
+        agent_id=principal.agent_id,
+        permission_code=permission.code,
+        resource_type=requirement.resource_type,
+        resource_id=resource_id,
+        resource_namespace=resource_namespace,
+    )
+
+    role_rows = await session.execute(
+        select(RolePermission.effect)
+        .join(
+            AgentRoleAssignment,
+            (AgentRoleAssignment.role_id == RolePermission.role_id)
+            & (AgentRoleAssignment.organization_id == RolePermission.organization_id),
+        )
+        .where(
+            AgentRoleAssignment.organization_id == principal.organization_id,
+            AgentRoleAssignment.agent_id == principal.agent_id,
+            (AgentRoleAssignment.expires_at.is_(None)) | (AgentRoleAssignment.expires_at > now),
+            RolePermission.permission_id == permission.id,
+        )
+    )
+    role_effects = [PermissionEffect(effect=cast(Effect, row[0])) for row in role_rows.all()]
+
+    grant_rows = await session.scalars(
+        select(AgentPermissionGrant).where(
+            AgentPermissionGrant.organization_id == principal.organization_id,
+            AgentPermissionGrant.agent_id == principal.agent_id,
+            AgentPermissionGrant.permission_id == permission.id,
+            AgentPermissionGrant.resource_type == requirement.resource_type,
+            (AgentPermissionGrant.expires_at.is_(None)) | (AgentPermissionGrant.expires_at > now),
+        )
+    )
+    scoped_grants = [
+        ScopedGrant(
+            effect=cast(Effect, grant.effect),
+            resource_type=grant.resource_type,
+            resource_scope=grant.resource_scope,
+            expires_at=grant.expires_at,
+        )
+        for grant in grant_rows.all()
+    ]
+
+    policy_rows = await session.scalars(
+        select(Policy).where(
+            Policy.organization_id == principal.organization_id,
+            Policy.status == "active",
+        )
+    )
+    policies = [
+        PolicyRule(
+            policy_id=policy.id,
+            version_number=policy.version_number,
+            effect=cast(Effect, policy.effect),
+            definition=policy.policy_definition,
+            priority=policy.priority,
+        )
+        for policy in policy_rows.all()
+    ]
+
+    decision = evaluate_authorization(
+        request,
+        role_effects=role_effects,
+        scoped_grants=scoped_grants,
+        policies=policies,
+        evaluated_at=now,
+    )
+    return await _audit_result(
+        session,
+        principal=principal,
+        result=decision,
+        correlation_id=correlation,
+        request_id=request_id,
+        tool_id=tool_id,
+        resource_id=resource_id,
+        resource_namespace=resource_namespace,
+    )
+
+
+async def _audit_result(
+    session: AsyncSession,
+    *,
+    principal: AgentPrincipal,
+    result: AuthorizationResult,
+    correlation_id: uuid.UUID,
+    request_id: str | None,
+    tool_id: uuid.UUID | None = None,
+    resource_id: str | None = None,
+    resource_namespace: str | None = None,
+    reason_override: str | None = None,
+) -> AuthorizationResult:
+    decision = result.decision
+    if reason_override is not None:
+        result = AuthorizationResult(
+            decision=replace(decision, reason_code=reason_override),
+            evaluated_at=result.evaluated_at,
+        )
+        decision = result.decision
+    resource_reference = resource_id or resource_namespace
+    reference_hash = (
+        hashlib.sha256(resource_reference.encode("utf-8")).hexdigest()
+        if resource_reference is not None
+        else None
+    )
+    session.add(
+        AuditEvent(
+            organization_id=principal.organization_id,
+            actor_type="agent",
+            actor_id=principal.agent_id,
+            agent_id=principal.agent_id,
+            credential_id=principal.credential_id,
+            event_type="authorization.decision",
+            outcome="success" if decision.allowed else "denied",
+            reason_code=reason_override or decision.reason_code,
+            tool_id=tool_id,
+            policy_id=decision.policy_id,
+            policy_version=decision.policy_version,
+            correlation_id=correlation_id,
+            request_id=request_id,
+            resource_type=decision.resource_type or None,
+            resource_reference_hash=reference_hash,
+            metadata_json={
+                "permission_code": decision.permission_code,
+                "resource_namespace_hash": (
+                    hashlib.sha256(resource_namespace.encode("utf-8")).hexdigest()
+                    if resource_namespace is not None
+                    else None
+                ),
+            },
+        )
+    )
+    try:
+        await session.commit()
+    except Exception as exc:
+        await session.rollback()
+        raise AuthorizationAuditError(
+            "Authorization decision audit could not be persisted; protected execution is forbidden"
+        ) from exc
+    return result

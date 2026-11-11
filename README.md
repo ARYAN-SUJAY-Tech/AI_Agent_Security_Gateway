@@ -242,3 +242,28 @@ protected routes rather than installed as global middleware: it performs a
 live database credential/status check and should not affect health or human
 administrator routes. Agent authentication remains separate from tool
 authorization; no tool execution route is enabled by this milestone.
+
+## Authorization engine (Milestone 5)
+
+The framework-independent authorization evaluator lives in
+`backend/app/authorization/engine.py`; the SQLAlchemy orchestration service is
+in `backend/app/authorization/service.py`. Each tool operation is mapped to a
+permission through the tenant-owned `tool_permission_requirements` table.
+Agents cannot supply permission codes. Authorization requires a matching
+resource-scoped direct grant; role permissions provide action entitlement but
+never turn into unrestricted resource access. Explicit deny wins, expired
+assignments/grants are ignored, and unsupported active policy definitions
+fail closed.
+
+The Phase 1 policy definition is intentionally narrow and is documented in
+[ADR 0005](docs/adr/0005-authorization-engine.md). The service commits an
+append-only authorization audit event in a dedicated transaction before
+returning. The invocation orchestrator must use a dedicated session and only
+execute after an audited allow decision; audit persistence failure prevents
+execution.
+
+Run the pure authorization tests with:
+
+```bash
+PYTHONPATH=backend pytest -v backend/tests/test_authorization_engine.py
+```

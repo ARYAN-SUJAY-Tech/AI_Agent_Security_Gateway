@@ -27,10 +27,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title=resolved_settings.app_name,
-        version="0.4.0",
+        version="0.5.0",
         description=(
             "A tenant-aware, policy-enforcing gateway for AI agent tool execution. "
-            "This release includes verified agent authentication and tenant-scoped persistence foundations."
+            "This release includes a deterministic, resource-scoped authorization engine with deny precedence and audit integration."
         ),
         docs_url="/docs" if resolved_settings.app_env != "production" else None,
         redoc_url="/redoc" if resolved_settings.app_env != "production" else None,
