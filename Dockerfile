@@ -11,6 +11,7 @@ RUN groupadd --system --gid 10001 asg \
     && useradd --system --uid 10001 --gid asg --home-dir /srv/asg --shell /usr/sbin/nologin asg
 
 COPY pyproject.toml README.md ./
+COPY alembic.ini ./alembic.ini
 COPY backend ./backend
 
 RUN python -m pip install --upgrade pip==25.3 \
