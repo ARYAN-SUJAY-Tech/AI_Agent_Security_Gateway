@@ -4,6 +4,22 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+# Only identifiers, codes and counts; never arguments, results, URLs or secrets.
+_SAFE_FIELDS = (
+    "correlation_id",
+    "request_id",
+    "method",
+    "path",
+    "status_code",
+    "duration_ms",
+    "event",  # operational alert name, e.g. asg.alert.outcome_write_failed
+    "reason_code",
+    "execution_state",
+    "count",
+    "tool_id",
+    "organization_id",
+)
+
 
 class JsonFormatter(logging.Formatter):
     """Emit compact JSON logs without serializing arbitrary request data."""
@@ -17,7 +33,7 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        for key in ("correlation_id", "request_id", "method", "path", "status_code", "duration_ms"):
+        for key in _SAFE_FIELDS:
             value = getattr(record, key, None)
             if value is not None:
                 payload[key] = value

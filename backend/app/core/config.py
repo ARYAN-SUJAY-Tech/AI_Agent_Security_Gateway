@@ -5,6 +5,8 @@ from urllib.parse import urlparse
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.mcp_gateway.destinations import DestinationError, parse_destination_entry
+
 
 class Settings(BaseSettings):
     """Validated application settings loaded from environment variables."""
@@ -39,6 +41,30 @@ class Settings(BaseSettings):
     credential_secret_ttl_days: int = Field(default=90, ge=1, le=365)
     credential_rotation_max_overlap_seconds: int = Field(default=3600, ge=0, le=86400)
 
+    # MCP data-plane and upstream egress controls (see docs/configuration.md).
+    # An empty destination allowlist means no upstream is reachable (fail closed).
+    upstream_allowed_destinations: list[str] = Field(default_factory=list)
+    # Removed in WP6.2; kept only so that a stale setting fails loudly.
+    upstream_allowed_hosts: list[str] = Field(default_factory=list)
+    # Development-only: permits loopback/RFC 1918/ULA answers. Refused outside local/test.
+    upstream_allow_private_networks: bool = False
+    # Forward proxy that enforces egress at the network layer. Required in production.
+    upstream_egress_proxy_url: str | None = Field(default=None, max_length=500)
+    mcp_allowed_hosts: list[str] = Field(default_factory=list)
+    mcp_allowed_origins: list[str] = Field(default_factory=list)
+    mcp_max_request_body_bytes: int = Field(default=1_048_576, ge=1_024, le=4_194_304)
+    mcp_max_response_bytes: int = Field(default=1_048_576, ge=1_024, le=8_388_608)
+    mcp_max_response_header_bytes: int = Field(default=32_768, ge=1_024, le=65_536)
+    mcp_max_tools_per_page: int = Field(default=200, ge=1, le=500)
+    mcp_max_concurrent_calls: int = Field(default=32, ge=1, le=500)
+    mcp_max_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+    # HMAC key for opaque tools/list cursors. Required in production so that
+    # cursors stay valid across replicas; otherwise a per-process key is used.
+    mcp_cursor_secret: SecretStr | None = None
+    # Stale "dispatched" invocations are marked outcome-unknown by the reconciler.
+    invocation_reconcile_interval_seconds: int = Field(default=60, ge=0, le=3_600)
+    invocation_stale_after_seconds: int = Field(default=300, ge=30, le=86_400)
+
     request_id_header: str = Field(default="X-Request-ID", min_length=1, max_length=64)
     correlation_id_header: str = Field(default="X-Correlation-ID", min_length=1, max_length=64)
 
@@ -72,7 +98,48 @@ class Settings(BaseSettings):
     def validate_header_names_are_distinct(self) -> "Settings":
         if self.request_id_header.lower() == self.correlation_id_header.lower():
             raise ValueError("Request ID and correlation ID headers must be different")
+        if self.app_env == "production" and (
+            not self.mcp_allowed_hosts or not self.mcp_allowed_origins
+        ):
+            raise ValueError(
+                "Production MCP deployments require explicit allowed hosts and origins"
+            )
+        self._validate_egress()
         return self
+
+    def _validate_egress(self) -> None:
+        development = self.app_env in {"local", "test"}
+        if self.upstream_allowed_hosts:
+            raise ValueError(
+                "UPSTREAM_ALLOWED_HOSTS was replaced by UPSTREAM_ALLOWED_DESTINATIONS "
+                '(exact scheme://host[:port] entries, e.g. ["https://mcp.vendor.example"])'
+            )
+        if self.upstream_allow_private_networks and not development:
+            raise ValueError(
+                "UPSTREAM_ALLOW_PRIVATE_NETWORKS is a development-only exception and is "
+                "refused outside local/test environments"
+            )
+        for entry in self.upstream_allowed_destinations:
+            try:
+                destination = parse_destination_entry(entry)
+            except DestinationError as exc:
+                raise ValueError(f"Invalid upstream destination entry: {exc}") from exc
+            if destination.scheme != "https" and not development:
+                raise ValueError("Plain-HTTP upstream destinations are allowed only in local/test")
+        if self.upstream_egress_proxy_url is not None:
+            proxy = urlparse(self.upstream_egress_proxy_url)
+            if proxy.scheme not in {"http", "https"} or not proxy.hostname:
+                raise ValueError("UPSTREAM_EGRESS_PROXY_URL must be an http(s) proxy URL")
+            if proxy.username or proxy.password or proxy.query or proxy.fragment:
+                raise ValueError("UPSTREAM_EGRESS_PROXY_URL must not contain credentials")
+        if self.app_env == "production":
+            if self.upstream_egress_proxy_url is None:
+                raise ValueError("Production requires UPSTREAM_EGRESS_PROXY_URL (enforced egress)")
+            secret = self.mcp_cursor_secret
+            if secret is None or len(secret.get_secret_value()) < 32:
+                raise ValueError("Production requires MCP_CURSOR_SECRET of at least 32 characters")
+        if self.invocation_stale_after_seconds <= self.mcp_max_timeout_seconds:
+            raise ValueError("INVOCATION_STALE_AFTER_SECONDS must exceed MCP_MAX_TIMEOUT_SECONDS")
 
     @property
     def sqlalchemy_database_url(self) -> str:

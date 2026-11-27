@@ -5,7 +5,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any
 
 import httpx
 import jwt
@@ -94,7 +94,7 @@ async def _decode_admin_token(token: str, settings: Settings) -> dict[str, Any]:
         subject = claims.get("sub")
         if not isinstance(subject, str) or not subject:
             raise ValueError("Invalid subject")
-        return cast(dict[str, Any], claims)
+        return claims
     except HTTPException:
         raise
     except (httpx.HTTPError, jwt.PyJWTError, ValueError, TypeError, KeyError):

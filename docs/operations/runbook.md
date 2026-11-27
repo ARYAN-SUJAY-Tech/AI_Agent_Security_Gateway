@@ -1,0 +1,117 @@
+# Operator runbook: MCP data plane (Milestone 6)
+
+For operators who deploy and support the gateway's `/mcp` endpoint.
+Background: ADR 0006–0009, `docs/configuration.md`, `docs/migrations.md`.
+
+## 1. Deploy or upgrade
+
+1. Set the configuration. Production requires:
+   - `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS`;
+   - `UPSTREAM_ALLOWED_DESTINATIONS`;
+   - `UPSTREAM_EGRESS_PROXY_URL`;
+   - `MCP_CURSOR_SECRET` (≥ 32 random characters, the same on every replica).
+2. Render the egress proxy rules from the **same**
+   `UPSTREAM_ALLOWED_DESTINATIONS` value:
+   `python -m app.cli.render_egress_config --output destinations.conf`.
+   Compose does this automatically through the `egress-config` service.
+3. Apply migrations as the migration-owner role: `alembic upgrade head`, then
+   check `alembic current` shows `0008_invocation_outcomes (head)`.
+4. Start the application. Startup fails on invalid or unsafe egress settings;
+   read the error rather than relaxing settings.
+5. Verify egress enforcement from inside the gateway container:
+
+   ```bash
+   docker compose exec -T api python - < deploy/egress/verify_egress.py
+   ```
+
+   Every line must read `PASS`. In particular, direct egress must be
+   "Network is unreachable".
+
+## 2. Approving an upstream destination
+
+1. Add the exact origin to `UPSTREAM_ALLOWED_DESTINATIONS`, for example
+   `https://mcp.vendor.example` (port 443 is implied). A non-443 port is a
+   documented exception: list it explicitly and record why.
+2. Re-render the proxy rules and restart `egress-config` and `egress-proxy`;
+   restart the gateway.
+3. Re-run `verify_egress.py`. The new destination must show `proxy allows`,
+   and the same host on port 22 must show `proxy refuses`.
+
+## 3. Reading invocation outcomes
+
+Every tool result, success or error, carries
+`_meta["io.asg/correlationId"]`. Look up all events for one call:
+
+```sql
+SELECT occurred_at, event_type, outcome, reason_code, metadata
+FROM audit_events WHERE correlation_id = '<id>' ORDER BY occurred_at;
+```
+
+| Final `tool.execution` outcome | Meaning | Action |
+|---|---|---|
+| `success` | The upstream completed. `RESULT_WITHHELD_OUTPUT_SCHEMA` means it completed but the result broke the approved output schema and was not returned. | For a withheld result, review the tool version or the upstream. |
+| `failure` + `execution_state=not_dispatched` | The upstream was never called. Reasons include invalid arguments, destination refused, secret provider unavailable, concurrency exhausted. | Fix the configuration or the client. Safe to retry. |
+| `failure` (dispatched) | Non-execution or an upstream error is established: connection refused, JSON-RPC error, `isError` result, `input_required`. | Usually safe to retry after review. |
+| `unknown` | The upstream **may** have acted: timeout, disconnect, cancellation, oversized or malformed response, or the gateway could not record the outcome. | **Do not retry automatically.** Check with the upstream owner whether the operation took effect. |
+
+Only an authorization record (`authorization.decision` / `denied`) means the
+call was denied. Unknown tools and denied calls look identical to agents by
+design.
+
+## 4. Alerts
+
+These log events are emitted at CRITICAL or WARNING level, in structured JSON
+with the field `event`:
+
+| Event | Meaning | Response |
+|---|---|---|
+| `asg.alert.authorization_audit_failed` | Writing the authorization audit failed, so nothing executed (I-5). | Check database health and permissions on `audit_events`. |
+| `asg.alert.dispatch_write_failed` | The dispatch record could not be written, so the upstream was not called. | Check database health. |
+| `asg.alert.outcome_write_failed` | The upstream may have completed, but the outcome was not stored. The agent was told the outcome is unknown. | Check database health. The reconciler will append `unknown`; confirm with the upstream owner. |
+| `asg.alert.stale_dispatch` | The reconciler marked dispatches `unknown`. | Investigate crashes or restarts around `occurred_at`. |
+
+## 5. Reconciler
+
+The reconciler runs inside each gateway process every
+`INVOCATION_RECONCILE_INTERVAL_SECONDS`. A PostgreSQL advisory lock prevents
+duplicate writes across replicas. To run it on demand, for example after an
+outage:
+
+```bash
+PYTHONPATH=backend python -c "import asyncio; \
+from app.core.config import get_settings; \
+from app.database.session import create_database_resources; \
+from app.mcp_gateway.reconciler import reconcile_stale_dispatches; \
+s=get_settings(); e,f=create_database_resources(s); \
+print(asyncio.run(reconcile_stale_dispatches(f, stale_after_seconds=s.invocation_stale_after_seconds)))"
+```
+
+## 6. Rolling back a tool version
+
+Versions are immutable. To roll back, re-point the active version with
+`app.services.tool_versions.activate_tool_version` and a reason. The change
+is audited as `tool.version.activated` / `TOOL_VERSION_ROLLBACK`. Discovery
+and calls switch on the next request. The admin API for this arrives in
+Milestone 7.
+
+## 7. Known limitations (Milestone 6)
+
+- No secret-provider adapter yet (M8). Upstreams with `credential_secret_ref`
+  fail closed with `SECRET_PROVIDER_UNAVAILABLE`.
+- No admin API for upstream and tool onboarding, approval or rollback yet
+  (M7). These are service-level operations only.
+- In-process limits only: concurrency slots are per process. Distributed
+  limits, rate limits and quotas arrive in M10.
+- Upstream `input_required` (multi-round-trip) and Tasks results are refused.
+  Idempotency keys are not supported, and calls are never retried.
+- Resource authorization supports one top-level string resource ID per call.
+  Collections, ownership resolvers and namespace-scoped calls arrive in M9.
+- Recursive JSON schemas are refused. Regex backtracking is bounded only by
+  pattern length and by validating off the event loop.
+- `tools/list` cursors are signed but not time-limited. They contain only the
+  last returned public tool name.
+- The local Compose egress proxy blocks private ranges, so in-Compose mock
+  upstreams need a reviewed development exception (M7A).
+- Audit rows have no tamper evidence beyond database triggers and role
+  separation (M10).
+- The dependency lock pins versions but not hashes.

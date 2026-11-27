@@ -28,7 +28,6 @@ class TenantScopedRepository[ModelT: DeclarativeBase]:
         model: type[ModelT],
     ) -> None:
         mapper = inspect(model)
-
         if "id" not in mapper.columns or "organization_id" not in mapper.columns:
             raise TypeError(
                 "TenantScopedRepository requires a tenant-owned model with id and organization_id"
@@ -39,16 +38,17 @@ class TenantScopedRepository[ModelT: DeclarativeBase]:
         self._model = model
         self._organization_id = principal.organization_id
 
-        # Resolve validated mapped attributes without generic attribute errors.
+        # Resolve mapped attributes only after validating the model's columns.
+        # Explicit SQLAlchemy attribute types keep generic model access Mypy-safe.
         id_attribute_name = "id"
         organization_attribute_name = "organization_id"
 
         self._id_attribute = cast(
-            InstrumentedAttribute[uuid.UUID],
+            InstrumentedAttribute[Any],
             getattr(model, id_attribute_name),
         )
         self._organization_id_attribute = cast(
-            InstrumentedAttribute[uuid.UUID],
+            InstrumentedAttribute[Any],
             getattr(model, organization_attribute_name),
         )
 
@@ -82,15 +82,12 @@ class TenantScopedRepository[ModelT: DeclarativeBase]:
     ) -> list[ModelT]:
         if limit < 1 or limit > 200:
             raise ValueError("limit must be between 1 and 200")
-
         if offset < 0:
             raise ValueError("offset cannot be negative")
 
         statement = self._base_statement()
-
         if criteria:
             statement = statement.where(*criteria)
-
         if order_by is not None:
             statement = statement.order_by(order_by)
 
@@ -101,12 +98,11 @@ class TenantScopedRepository[ModelT: DeclarativeBase]:
         if not isinstance(entity, self._model):
             raise TypeError("Entity type does not match repository model")
 
-        entity_organization_id = getattr(entity, "organization_id", None)
-
+        organization_attribute_name = "organization_id"
+        entity_organization_id = getattr(entity, organization_attribute_name, None)
         if entity_organization_id != self._organization_id:
             raise ValueError("Entity organization does not match authenticated tenant")
 
         self._session.add(entity)
         await self._session.flush()
-
         return entity

@@ -395,10 +395,20 @@ class Tool(Base):
             "risk_class IN ('low', 'standard', 'high', 'critical')", name="ck_tools_risk_class"
         ),
         CheckConstraint("timeout_ms BETWEEN 100 AND 120000", name="ck_tools_timeout_ms"),
+        CheckConstraint(
+            "status <> 'active' OR active_version_id IS NOT NULL",
+            name="ck_tools_active_requires_version",
+        ),
         ForeignKeyConstraint(
             ["upstream_server_id", "organization_id"],
             ["upstream_servers.id", "upstream_servers.organization_id"],
             name="fk_tools_upstream_org",
+        ),
+        ForeignKeyConstraint(
+            ["active_version_id", "id", "organization_id"],
+            ["tool_versions.id", "tool_versions.tool_id", "tool_versions.organization_id"],
+            name="fk_tools_active_version",
+            use_alter=True,
         ),
         UniqueConstraint("organization_id", "public_name", name="uq_tools_org_public_name"),
         UniqueConstraint("id", "organization_id", name="uq_tools_id_org"),
@@ -424,6 +434,9 @@ class Tool(Base):
     configuration: Mapped[dict[str, Any]] = mapped_column(
         JSON_DOCUMENT, nullable=False, server_default=text("'{}'::jsonb")
     )
+    # The single explicit active version (ADR 0009). Execution and discovery
+    # use only this version's schemas and configuration.
+    active_version_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -446,6 +459,7 @@ class ToolVersion(Base):
             "organization_id", "tool_id", "version_number", name="uq_tool_versions_org_tool_version"
         ),
         UniqueConstraint("id", "organization_id", name="uq_tool_versions_id_org"),
+        UniqueConstraint("id", "tool_id", "organization_id", name="uq_tool_versions_id_tool_org"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -545,7 +559,8 @@ class AuditEvent(Base):
             name="ck_audit_events_actor_type",
         ),
         CheckConstraint(
-            "outcome IN ('success', 'denied', 'failure', 'error')", name="ck_audit_events_outcome"
+            "outcome IN ('success', 'denied', 'failure', 'error', 'unknown')",
+            name="ck_audit_events_outcome",
         ),
         CheckConstraint(
             "(actor_type <> 'agent' OR (organization_id IS NOT NULL AND agent_id IS NOT NULL)) "
@@ -589,6 +604,11 @@ class AuditEvent(Base):
         Index("ix_audit_agent_time", "organization_id", "agent_id", text("occurred_at DESC")),
         Index("ix_audit_correlation", "correlation_id"),
         Index("ix_audit_event_type_time", "event_type", "occurred_at"),
+        Index(
+            "ix_audit_tool_dispatch_time",
+            "occurred_at",
+            postgresql_where=text("event_type = 'tool.dispatch'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()

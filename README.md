@@ -14,13 +14,29 @@ and persist security audit events.
 - **Milestone 3 — Identity and credentials:** implemented with administrator
   OIDC validation, tenant membership resolution, agent lifecycle APIs, and
   one-time opaque agent credentials.
-- **Milestone 4 — Authentication and tenant isolation:** implemented with a
-  request-scoped agent authentication dependency, verified tenant context,
-  and tenant-scoped repository primitives. Run the full local and PostgreSQL
-  integration test instructions below before merging this milestone.
-- **Not yet implemented:** permission evaluation, tool/upstream governance,
-  MCP mediation, and protected tool execution. Authentication does not imply
-  authorization, and this milestone does not expose an MCP execution route.
+- **Milestone 4 — Authentication and tenant isolation:** implemented with
+  request-scoped agent authentication, verified tenant context, and
+  tenant-scoped repository primitives.
+- **Milestone 5 — Authorization engine:** implemented and pushed; includes
+  framework-independent authorization evaluation, resource-scoped grants,
+  deny-overrides behavior, default-deny handling, and authorization auditing.
+- **Milestone 6 — MCP data plane and hardening:** authenticated `/mcp`
+  endpoint with governed invocation. The hardening work packages are
+  implemented:
+  - bounded upstream responses;
+  - exact-destination egress with pinned connections and a Squid egress proxy;
+  - `success`/`failure`/`unknown` outcome semantics with a reconciler;
+  - deny-aware discovery with signed cursors;
+  - explicit active tool versions.
+
+  It is verified by real-client interoperability tests in both MCP protocol
+  eras against PostgreSQL. Release evidence and remaining limitations:
+  [`docs/m6-review.md`](docs/m6-review.md) and the
+  [operator runbook](docs/operations/runbook.md).
+
+Authentication does not imply authorization. Protected tool execution must
+pass tenant resolution, argument validation, authorization, and mandatory
+audit persistence before an upstream MCP request is made.
 
 ## Requirements
 
@@ -39,7 +55,10 @@ and persist security audit events.
    Replace the placeholder `POSTGRES_PASSWORD` in `.env` with a generated
    local password. Do not commit `.env`.
 
-2. Build and start PostgreSQL and the API:
+2. Build and start PostgreSQL, the egress proxy and the API. The `api`
+   container runs on an internal-only network: its only route to upstream MCP
+   servers is the `egress-proxy` (Squid), and `edge-*` forwarders publish the
+   API and PostgreSQL on `127.0.0.1` (ADR 0007):
 
    ```bash
    docker compose up --build -d
@@ -58,14 +77,20 @@ and persist security audit events.
    docker compose exec api alembic current
    ```
 
-5. Check service health:
+5. Verify that egress is enforced (every line must read `PASS`):
+
+   ```bash
+   docker compose exec -T api python - < deploy/egress/verify_egress.py
+   ```
+
+6. Check service health:
 
    ```bash
    curl -i http://127.0.0.1:8000/health/live
    curl -i http://127.0.0.1:8000/health/ready
    ```
 
-6. Open the API documentation at `http://127.0.0.1:8000/docs`.
+7. Open the API documentation at `http://127.0.0.1:8000/docs`.
 
 Stop services with `docker compose down`. Add `-v` only when you intentionally
 want to delete the local PostgreSQL volume.
@@ -76,8 +101,12 @@ want to delete the local PostgreSQL volume.
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -e '.[dev]'
+pip install --constraint constraints.txt -e '.[dev]'
 ```
+
+`constraints.txt` locks every transitive dependency; CI and the Docker image
+install with it, and `python scripts/check_dependency_lock.py` checks that it
+matches `pyproject.toml`.
 
 Run tests and quality checks:
 
@@ -100,8 +129,12 @@ PYTHONPATH=backend python -m alembic upgrade head --sql
 - The application does not call `Base.metadata.create_all()` and does not
   automatically migrate the database during startup.
 - Migrations must be reviewed and applied explicitly.
-- The six initial revisions are `0001_core_tenants`, `0002_agent_identity`,
-  `0003_authorization`, `0004_tool_registry`, `0005_policies`, and `0006_audit`.
+- The initial schema revisions are `0001_core_tenants`,
+  `0002_agent_identity`, `0003_authorization`, `0004_tool_registry`,
+  `0005_policies`, and `0006_audit`; `0007_credential_rotation` adds bounded
+  credential overlap, and `0008_invocation_outcomes` adds the `unknown`
+  invocation outcome and explicit active tool versions (with a backfill). See
+  [`docs/migrations.md`](docs/migrations.md).
 - Production must use separate migration-owner and runtime database roles.
   The local Compose role is for development only. The runtime role must not own
   the schema and must not have UPDATE, DELETE, or TRUNCATE privileges on
@@ -139,10 +172,10 @@ rationales are recorded in `docs/adr/`.
 ### PostgreSQL integration tests (dedicated test database only)
 
 The default test suite intentionally does not connect to or mutate a database.
-Seven opt-in tests apply migrations and verify cross-tenant foreign-key rejection,
-audit append-only triggers, credential authentication/revocation, credential
-overlap enforcement, and tenant-scoped repository isolation. Create a separate
-disposable database first:
+PostgreSQL integration tests are opt-in: they apply Alembic migrations and verify
+database constraints, audit immutability, credential lifecycle behavior, and
+tenant-scoped repository isolation. The number of integration tests may grow
+between milestones. Create a separate disposable database first:
 
 ```bash
 docker compose exec postgres createdb -U asg asg_test
@@ -157,8 +190,9 @@ ASG_TEST_DATABASE_URL='postgresql+asyncpg://asg:<password>@127.0.0.1:5432/asg_te
 ```
 
 Do not point `ASG_TEST_DATABASE_URL` at a database containing application data.
-The integration tests apply Alembic migrations and insert test records. The
-three tests are skipped when the variable is not set.
+The integration tests apply Alembic migrations and insert test records. Tests
+requiring PostgreSQL are skipped when the variable is not set; a successful
+default test run does not replace running this dedicated integration suite.
 
 ## Milestone 3: identity and credentials
 
@@ -267,3 +301,120 @@ Run the pure authorization tests with:
 ```bash
 PYTHONPATH=backend pytest -v backend/tests/test_authorization_engine.py
 ```
+
+## MCP data plane (Milestone 6)
+
+The gateway exposes an authenticated MCP Streamable HTTP endpoint at `/mcp`.
+The endpoint uses the official MCP Python SDK pinned in `pyproject.toml`; install
+updated dependencies after pulling this milestone:
+
+```bash
+pip install -e '.[dev]'
+```
+
+The MCP endpoint requires the existing gateway-issued agent bearer credential
+on every HTTP exchange. The authenticated tenant is derived from the credential
+and database records, never from MCP arguments. Only active tools with a
+potential direct allow grant are advertised; every `tools/call` repeats the
+full Milestone 5 authorization check and commits its authorization audit record
+before any upstream request.
+
+### Tool authorization configuration
+
+Each approved tool has an explicit active version (`tools.active_version_id`).
+Discovery and execution use only that version's schemas and its
+gateway-controlled `configuration.authorization` object:
+
+```json
+{
+  "authorization": {
+    "operation": "invoice.read",
+    "resource_id_argument": "invoice_id"
+  }
+}
+```
+
+How it is applied:
+- The `operation` resolves against `tool_permission_requirements`.
+- The resource argument must be a non-empty top-level string. Resource IDs are
+  normalized to Unicode NFC and trimmed.
+- The gateway does not accept permission codes, operation names, tenant IDs,
+  upstream URLs, upstream tool names or credential references from the caller.
+
+Changing what executes means activating another version with
+`app.services.tool_versions.activate_tool_version`, which is audited (ADR 0009).
+
+### Invocation outcomes
+
+Each call is recorded as append-only audit events sharing one correlation ID,
+which is returned in `_meta["io.asg/correlationId"]` on every result:
+
+1. `authorization.decision`, committed before anything else;
+2. `tool.dispatch`, committed before the upstream request;
+3. `tool.execution`, with outcome `success`, `failure` or `unknown`.
+
+`unknown` means the upstream may have acted, for example after a timeout or a
+cut-off response. Agents are told not to retry automatically. A background
+reconciler closes dispatches that never received a terminal event (ADR 0008).
+
+### Upstream egress configuration
+
+Outbound MCP connections are disabled by default. Approve exact origins:
+
+```dotenv
+UPSTREAM_ALLOWED_DESTINATIONS=["https://mcp.vendor.example"]
+UPSTREAM_EGRESS_PROXY_URL=http://egress-proxy:3128
+```
+
+Rules:
+- HTTPS defaults to port 443; any other port must be listed explicitly.
+- Plain HTTP and `UPSTREAM_ALLOW_PRIVATE_NETWORKS` are development-only and
+  refused at startup outside `local`/`test`.
+- Production requires the egress proxy and `MCP_CURSOR_SECRET`.
+- In direct mode the gateway connects only to the DNS answers it validated.
+- In proxy mode the proxy resolves and enforces the same rules.
+- Responses are size-bounded while streaming; compressed bodies and redirects
+  are refused.
+
+The full list of settings is in [`docs/configuration.md`](docs/configuration.md).
+
+For production MCP ingress, configure exact SDK transport host/origin patterns:
+
+```dotenv
+MCP_ALLOWED_HOSTS=["gateway.example.com:443"]
+MCP_ALLOWED_ORIGINS=["https://console.example.com"]
+```
+
+Both lists are required in production. Use the actual externally visible host
+and browser origins. Do not use wildcard origins in production.
+
+Upstream credential references fail closed until the Milestone 8
+secret-provider adapter exists. The inbound agent bearer token is never
+forwarded upstream. Discovered upstream tools are proposals only and are not
+automatically inserted into or enabled in the approved registry.
+
+### Milestone 6 validation and known limitations
+
+The release gate (spec section 8) is recorded with commands and results in
+[`docs/m6-review.md`](docs/m6-review.md). To reproduce it locally:
+
+```bash
+python scripts/check_dependency_lock.py
+ruff check backend && ruff format --check backend && mypy backend/app
+ASG_TEST_DATABASE_URL='postgresql+asyncpg://asg:<password>@127.0.0.1:5432/asg_test' \
+  PYTHONPATH=backend pytest -ra
+```
+
+`backend/tests/test_mcp_interoperability.py` drives the real MCP SDK client
+through the running gateway to a controlled upstream, in both
+`server/discover` (2026-07-28) and legacy `initialize` modes. It needs
+`ASG_TEST_DATABASE_URL`.
+
+The remaining limitations are listed in the
+[operator runbook](docs/operations/runbook.md#7-known-limitations-milestone-6).
+The main ones:
+- no upstream secret provider (M8);
+- no admin API for tool onboarding and approval (M7);
+- per-process concurrency limits only (M10);
+- single top-level resource IDs (M9);
+- no tamper evidence for audit rows beyond database controls (M10).

@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONPATH: backend
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  quality:
+    name: Lint, types, unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (locked)
+        run: |
+          python -m pip install pip==25.3
+          python -m pip install --constraint constraints.txt -e '.[dev]'
+          python -m pip check
+      - name: Dependency lock review
+        run: python scripts/check_dependency_lock.py
+      - run: ruff check backend
+      - run: ruff format --check backend
+      - run: mypy backend/app
+      - name: Unit and application tests (PostgreSQL tests skip here)
+        run: pytest -ra
+
+  postgres:
+    name: PostgreSQL integration and MCP interoperability
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_USER: asg
+          POSTGRES_PASSWORD: ci-only-disposable-password
+          POSTGRES_DB: asg_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U asg -d asg_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      ASG_TEST_DATABASE_URL: postgresql+asyncpg://asg:ci-only-disposable-password@127.0.0.1:5432/asg_test
+      DATABASE_URL: postgresql+asyncpg://asg:ci-only-disposable-password@127.0.0.1:5432/asg_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (locked)
+        run: |
+          python -m pip install pip==25.3
+          python -m pip install --constraint constraints.txt -e '.[dev]'
+      - name: Migration upgrade path (up, down one step, up)
+        run: |
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
+          alembic current
+      - name: Full suite against PostgreSQL (no skips allowed)
+        run: |
+          pytest -ra -p no:cacheprovider | tee pytest.log
+          if grep -E "^SKIPPED" pytest.log; then echo "Unexpected skips"; exit 1; fi
+
+  supply-chain:
+    name: Dependency audit and secret scanning
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependency vulnerability audit (locked set)
+        run: |
+          python -m pip install pip-audit==2.9.0
+          pip-audit --requirement constraints.txt --no-deps --disable-pip
+      - name: Secret scanning (full git history)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 \
+            git /repo --redact --no-banner --exit-code 1
+
+  egress:
+    name: Egress enforcement (Compose)
+    runs-on: ubuntu-24.04
+    env:
+      POSTGRES_PASSWORD: ci-only-disposable-password
+      UPSTREAM_ALLOWED_DESTINATIONS: '["https://example.com"]'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start stack
+        run: docker compose up --build -d --wait api egress-proxy
+      - name: Direct egress is blocked; proxy enforces the allowlist
+        run: docker compose exec -T api python - < deploy/egress/verify_egress.py
+      - name: Proxy logs
+        if: always()
+        run: docker compose logs egress-proxy egress-config
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

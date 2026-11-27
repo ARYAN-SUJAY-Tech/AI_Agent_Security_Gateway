@@ -347,6 +347,7 @@ async def test_tenant_scoped_repository_rejects_cross_tenant_insert(engine: Asyn
 async def test_tool_operation_authorization_and_deny_override_are_audited(
     engine: AsyncEngine,
 ) -> None:
+    from sqlalchemy import update
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from app.auth.principals import AgentPrincipal
@@ -359,6 +360,7 @@ async def test_tool_operation_authorization_and_deny_override_are_audited(
         Permission,
         Tool,
         ToolPermissionRequirement,
+        ToolVersion,
         UpstreamServer,
     )
 
@@ -426,8 +428,26 @@ async def test_tool_operation_authorization_and_deny_override_are_audited(
                     public_name="records.lookup",
                     upstream_name="lookup",
                     input_schema={"type": "object"},
-                    status="active",
+                    status="disabled",
                 )
+            )
+            await session.flush()
+            # Migration 0008: an active tool must point at an explicit version.
+            version_id = uuid.uuid4()
+            session.add(
+                ToolVersion(
+                    id=version_id,
+                    organization_id=organization_id,
+                    tool_id=tool_id,
+                    version_number=1,
+                    input_schema={"type": "object"},
+                )
+            )
+            await session.flush()
+            await session.execute(
+                update(Tool)
+                .where(Tool.id == tool_id)
+                .values(active_version_id=version_id, status="active")
             )
             session.add(
                 ToolPermissionRequirement(

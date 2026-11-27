@@ -52,7 +52,8 @@ async def test_admin_auth_fails_closed_when_oidc_is_not_configured() -> None:
 def test_identity_routes_are_registered() -> None:
     from app.main import app
 
-    paths = {route.path for route in app.routes}
+    # Public OpenAPI paths are stable across FastAPI router internals.
+    paths = set(app.openapi()["paths"])
     assert "/api/v1/agents" in paths
     assert "/api/v1/agents/{agent_id}/credentials/{credential_id}/rotate" in paths
     assert "/api/v1/me" in paths

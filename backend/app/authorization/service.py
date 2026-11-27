@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from dataclasses import replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import cast
 
@@ -365,3 +366,152 @@ async def _audit_result(
             "Authorization decision audit could not be persisted; protected execution is forbidden"
         ) from exc
     return result
+
+
+# ---------------------------------------------------------------------------
+# Discovery visibility (WP6.5)
+# ---------------------------------------------------------------------------
+
+MAX_DISCOVERY_EVALUATIONS = 10_000
+
+
+@dataclass(frozen=True, slots=True)
+class DiscoveryCandidate:
+    tool_id: uuid.UUID
+    operation: str
+
+
+async def discoverable_tool_ids(
+    session: AsyncSession,
+    *,
+    principal: AgentPrincipal,
+    candidates: Sequence[DiscoveryCandidate],
+) -> set[uuid.UUID]:
+    """Return the candidate tools for which *some* invocation could be allowed.
+
+    Visibility uses the same evaluator, grants, role effects, expiry and
+    policies as ``authorize_tool_operation``. The MCP adapter authorizes by
+    resource ID, so a tool is visible only if at least one resource ID from an
+    allowlist allow grant evaluates to ``allowed``; explicit denies, role
+    denies and deny policies therefore hide it. This is a usability filter
+    only: ``tools/call`` remains authoritative and is re-evaluated in full.
+    Discovery does not write audit events.
+    """
+    if not candidates:
+        return set()
+    now = datetime.now(UTC)
+    tool_ids = {candidate.tool_id for candidate in candidates}
+
+    requirement_rows = await session.execute(
+        select(ToolPermissionRequirement, Permission.code)
+        .join(Permission, Permission.id == ToolPermissionRequirement.permission_id)
+        .where(
+            ToolPermissionRequirement.organization_id == principal.organization_id,
+            ToolPermissionRequirement.tool_id.in_(tool_ids),
+        )
+    )
+    requirements: dict[tuple[uuid.UUID, str], list[tuple[uuid.UUID, str, str]]] = {}
+    for requirement, permission_code in requirement_rows.all():
+        requirements.setdefault((requirement.tool_id, requirement.operation), []).append(
+            (requirement.permission_id, permission_code, requirement.resource_type)
+        )
+
+    role_rows = await session.execute(
+        select(RolePermission.permission_id, RolePermission.effect)
+        .join(
+            AgentRoleAssignment,
+            (AgentRoleAssignment.role_id == RolePermission.role_id)
+            & (AgentRoleAssignment.organization_id == RolePermission.organization_id),
+        )
+        .where(
+            AgentRoleAssignment.organization_id == principal.organization_id,
+            AgentRoleAssignment.agent_id == principal.agent_id,
+            (AgentRoleAssignment.expires_at.is_(None)) | (AgentRoleAssignment.expires_at > now),
+        )
+    )
+    role_effects: dict[uuid.UUID, list[PermissionEffect]] = {}
+    for permission_id, effect in role_rows.all():
+        role_effects.setdefault(permission_id, []).append(
+            PermissionEffect(effect=cast(Effect, effect))
+        )
+
+    grant_rows = await session.scalars(
+        select(AgentPermissionGrant).where(
+            AgentPermissionGrant.organization_id == principal.organization_id,
+            AgentPermissionGrant.agent_id == principal.agent_id,
+            (AgentPermissionGrant.expires_at.is_(None)) | (AgentPermissionGrant.expires_at > now),
+        )
+    )
+    grants: dict[tuple[uuid.UUID, str], list[ScopedGrant]] = {}
+    for grant in grant_rows.all():
+        grants.setdefault((grant.permission_id, grant.resource_type), []).append(
+            ScopedGrant(
+                effect=cast(Effect, grant.effect),
+                resource_type=grant.resource_type,
+                resource_scope=grant.resource_scope,
+                expires_at=grant.expires_at,
+            )
+        )
+
+    policy_rows = await session.scalars(
+        select(Policy).where(
+            Policy.organization_id == principal.organization_id,
+            Policy.status == "active",
+        )
+    )
+    policies = [
+        PolicyRule(
+            policy_id=policy.id,
+            version_number=policy.version_number,
+            effect=cast(Effect, policy.effect),
+            definition=policy.policy_definition,
+            priority=policy.priority,
+        )
+        for policy in policy_rows.all()
+    ]
+
+    visible: set[uuid.UUID] = set()
+    evaluations = 0
+    for candidate in candidates:
+        mapped = requirements.get((candidate.tool_id, candidate.operation), [])
+        if len(mapped) != 1:
+            continue  # missing or ambiguous mapping denies at call time too
+        permission_id, permission_code, resource_type = mapped[0]
+        scoped = grants.get((permission_id, resource_type), [])
+        resource_ids = sorted(
+            {
+                resource_id
+                for grant in scoped
+                if grant.effect == "allow" and grant.resource_scope.get("mode") == "allowlist"
+                for resource_id in _allowlisted_ids(grant.resource_scope)
+            }
+        )
+        for resource_id in resource_ids:
+            evaluations += 1
+            if evaluations > MAX_DISCOVERY_EVALUATIONS:
+                # Fail closed for discovery; calls are still authorized normally.
+                return visible
+            decision = evaluate_authorization(
+                AuthorizationRequest(
+                    organization_id=principal.organization_id,
+                    agent_id=principal.agent_id,
+                    permission_code=permission_code,
+                    resource_type=resource_type,
+                    resource_id=resource_id,
+                ),
+                role_effects=role_effects.get(permission_id, []),
+                scoped_grants=scoped,
+                policies=policies,
+                evaluated_at=now,
+            )
+            if decision.decision.allowed:
+                visible.add(candidate.tool_id)
+                break
+    return visible
+
+
+def _allowlisted_ids(scope: dict[str, object]) -> list[str]:
+    resource_ids = scope.get("resource_ids")
+    if not isinstance(resource_ids, list):
+        return []
+    return [item for item in resource_ids if isinstance(item, str) and item.strip()]

@@ -1,0 +1,69 @@
+# Migration notes
+
+Alembic is the only schema-change mechanism. Applied revisions are never
+rewritten; every change is a new revision. Apply migrations explicitly with
+`alembic upgrade head`, using the migration-owner role, before starting a
+release.
+
+| Revision | Milestone | Summary |
+|---|---|---|
+| `0001_core_tenants` … `0006_audit` | 2 | Phase 1 schema, tenant constraints, append-only audit |
+| `0007_credential_rotation` | 3 | Bounded credential overlap (`revokes_at`) |
+| `0008_invocation_outcomes` | 6 | Invocation outcome states, explicit active tool versions |
+
+## 0008_invocation_outcomes (Milestone 6)
+
+What it changes:
+
+1. `audit_events.outcome` gains the value `unknown` (constraint
+   `ck_audit_events_outcome` is recreated). Audit rows remain append-only.
+2. The partial index `ix_audit_tool_dispatch_time` is added on
+   `audit_events(occurred_at) WHERE event_type = 'tool.dispatch'`, for the
+   reconciler.
+3. The unique constraint `uq_tool_versions_id_tool_org (id, tool_id,
+   organization_id)` is added.
+4. The column `tools.active_version_id` is added, with the composite foreign
+   key `fk_tools_active_version` to `tool_versions(id, tool_id,
+   organization_id)`.
+5. **Backfill.** The highest-numbered version of each tool becomes its active
+   version. A tool with no version gets a version 1 snapshot of its current
+   `input_schema`, `output_schema` and `configuration`, then becomes active.
+6. `ck_tools_active_requires_version`: an `active` tool must have an active
+   version.
+
+Behaviour changes to check after upgrading:
+
+- **Version selection.** Execution and discovery now use only the active
+  version's schemas and configuration. A pre-0008 version whose configuration
+  lacks an `authorization` block **no longer falls back** to the tool row: such
+  tools are denied (fail closed). Create a new version with the mapping and
+  activate it.
+- **New tools.** Creating an active tool now takes three steps: insert the
+  tool with `status = 'disabled'`, insert version 1, then set
+  `active_version_id` and `status = 'active'`.
+- **Rollback.** Re-point the active version with
+  `app.services.tool_versions.activate_tool_version`, which audits the change.
+
+Downgrade:
+
+- `alembic downgrade 0007_credential_rotation` drops the active-version column
+  and its constraints, and the dispatch index.
+- Backfilled version rows are kept, because versions are immutable.
+- If any `unknown` audit rows exist, the wider outcome constraint is kept. Audit
+  rows cannot be rewritten.
+
+Tested by:
+- the upgrade → downgrade → upgrade cycle on PostgreSQL 17, also run in CI;
+- `test_migration_0008_backfills_active_versions`;
+- `test_database_enforces_one_valid_active_version`.
+
+## Configuration changes in Milestone 6
+
+- `UPSTREAM_ALLOWED_HOSTS` is replaced by `UPSTREAM_ALLOWED_DESTINATIONS`
+  (exact origins). The old variable now stops startup with an explanatory
+  error.
+- Production additionally requires `UPSTREAM_EGRESS_PROXY_URL` and
+  `MCP_CURSOR_SECRET`, and refuses `UPSTREAM_ALLOW_PRIVATE_NETWORKS`.
+- Compose now runs `api` on an internal-only network behind the Squid egress
+  proxy. Rebuild with `docker compose up --build -d`. The existing
+  `postgres_data` volume is kept.

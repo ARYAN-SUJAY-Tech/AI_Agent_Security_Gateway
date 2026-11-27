@@ -777,3 +777,28 @@ implementation:
 security invariants that implementation modules must preserve.
 Protocol-specific and persistence-specific details are finalized in the
 companion specifications.
+
+------------------------------------------------------------------------
+
+## Milestone 6 threat-model notes (MCP data plane hardening)
+
+Implemented controls (see `docs/m6-review.md`; ADR 0007, 0008 and 0009):
+
+| Threat | Control | Evidence |
+|---|---|---|
+| SSRF to internal services or cloud metadata | Exact `(scheme, host, port)` allowlist; address deny list; connections pinned to validated addresses; Squid egress proxy as the only route out of the `api` container. Production requires the proxy. | `test_m6_review_findings.py` (F04, F05, F13); `test_mcp_hardening_units.py`; `deploy/egress/verify_egress.py` |
+| DNS rebinding | One resolution per call (gateway in direct mode, proxy in proxy mode); the transport refuses other hosts and ports | `test_f13_connection_uses_the_validated_address_without_re_resolving`, `test_proxy_mode_routes_through_egress_proxy_without_local_dns` |
+| Resource exhaustion from upstream responses | Streaming byte limits on decoded bytes; encoded bodies refused; header limit; total deadline; bounded slot wait | `test_f01_*` (oversized, chunked, endless SSE, gzip, slow-drip, huge headers) |
+| Resource exhaustion from approved schemas | Expansion, branch, reference and pattern bounds; validation off the event loop | `test_f10_*`, `test_unsafe_schemas_are_rejected` |
+| Hidden retries of side-effecting calls | `input_required` is never replayed; no gateway retries | `test_f02_*` |
+| Misreported side effects | Dispatch committed before sending; `unknown` outcome; reconciler; outcome-write alert | `test_f07_*`, `test_f08_*`, `test_f09_*`, `test_reconciler_*` |
+| Tool enumeration and schema probing | Identical response for unknown and denied tools; validation after authorization; deny-aware discovery | `test_f18_*`, `test_cross_tenant_call_is_indistinguishable_from_unknown_tool` |
+| Routing-header confusion | SDK rejects `Mcp-Method`/`Mcp-Name` mismatches (`-32020`); authorization uses the body only | `test_mismatched_routing_headers_are_rejected_before_authorization` |
+| Credential leakage upstream | The outbound transport strips `Authorization`, `Cookie` and `Proxy-Authorization`; no upstream credentials until M8 | `test_inbound_style_credentials_are_never_sent_upstream`, interoperability tests |
+| Version confusion and rug pull of an active tool | One explicit active version enforced by a foreign key and check constraint; immutable versions; audited rollback | `test_database_enforces_one_valid_active_version`, `test_rollback_*` |
+| Vulnerable dependencies and leaked secrets | Locked dependencies, `pip-audit` and gitleaks in CI | `.github/workflows/ci.yml` |
+
+Residual risks and limitations are listed in `docs/operations/runbook.md` §7.
+In particular: in-process concurrency only, no upstream secret provider, no
+tamper evidence beyond triggers, and regex backtracking bounded only by
+pattern length.

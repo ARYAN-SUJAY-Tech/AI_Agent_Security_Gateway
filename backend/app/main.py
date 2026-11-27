@@ -1,5 +1,9 @@
+import asyncio
+import contextlib
+import importlib.util
+import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -10,37 +14,112 @@ from app.core.logging import configure_logging
 from app.database.session import create_database_resources
 from app.middleware.request_context import RequestContextMiddleware
 
+logger = logging.getLogger("asg.application")
+
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings or get_settings()
-
-    @asynccontextmanager
-    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        configure_logging(resolved_settings.log_level)
-        engine, session_factory = create_database_resources(resolved_settings)
-        application.state.database_engine = engine
-        application.state.session_factory = session_factory
-        try:
-            yield
-        finally:
-            await engine.dispose()
-
     application = FastAPI(
         title=resolved_settings.app_name,
-        version="0.5.0",
+        version="0.6.0",
         description=(
             "A tenant-aware, policy-enforcing gateway for AI agent tool execution. "
-            "This release includes a deterministic, resource-scoped authorization engine with deny precedence and audit integration."
+            "This release adds an authenticated MCP Streamable HTTP endpoint and "
+            "a governed upstream tool invocation pipeline."
         ),
         docs_url="/docs" if resolved_settings.app_env != "production" else None,
         redoc_url="/redoc" if resolved_settings.app_env != "production" else None,
         openapi_url="/openapi.json" if resolved_settings.app_env != "production" else None,
-        lifespan=lifespan,
     )
     application.dependency_overrides[get_settings] = lambda: resolved_settings
     application.add_middleware(RequestContextMiddleware, settings=resolved_settings)
     application.include_router(health_router)
     application.include_router(identity_router)
+
+    mcp_server = None
+    if importlib.util.find_spec("mcp") is None:
+        if resolved_settings.app_env == "production":
+            raise RuntimeError("The pinned MCP SDK dependency is required in production")
+        logger.warning(
+            "MCP SDK is not installed; the /mcp endpoint is disabled in this environment"
+        )
+    else:
+        from mcp.server.transport_security import TransportSecuritySettings
+
+        from app.mcp_gateway.auth_middleware import MCPAgentAuthenticationMiddleware
+        from app.mcp_gateway.server import MCPGateway
+
+        gateway = MCPGateway(
+            lambda: getattr(application.state, "session_factory", None),
+            resolved_settings,
+        )
+        mcp_server = gateway.build_server()
+        allowed_hosts = resolved_settings.mcp_allowed_hosts or [
+            "127.0.0.1:*",
+            "localhost:*",
+            "[::1]:*",
+        ]
+        allowed_origins = resolved_settings.mcp_allowed_origins or [
+            "http://127.0.0.1:*",
+            "http://localhost:*",
+            "http://[::1]:*",
+        ]
+        transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=allowed_hosts,
+            allowed_origins=allowed_origins,
+        )
+        mcp_asgi_app = mcp_server.streamable_http_app(
+            streamable_http_path="/",
+            stateless_http=True,
+            json_response=True,
+            max_request_body_size=resolved_settings.mcp_max_request_body_bytes,
+            host="0.0.0.0",
+            transport_security=transport_security,
+        )
+        authenticated_mcp_app = MCPAgentAuthenticationMiddleware(
+            mcp_asgi_app,
+            lambda: getattr(application.state, "session_factory", None),
+        )
+        application.mount("/mcp", authenticated_mcp_app)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_logging(resolved_settings.log_level)
+        engine, session_factory = create_database_resources(resolved_settings)
+        app.state.database_engine = engine
+        app.state.session_factory = session_factory
+        reconciler: asyncio.Task[None] | None = None
+        if (
+            mcp_server is not None
+            and session_factory is not None
+            and resolved_settings.invocation_reconcile_interval_seconds > 0
+        ):
+            from app.mcp_gateway.reconciler import run_reconciler
+
+            reconciler = asyncio.create_task(
+                run_reconciler(
+                    session_factory,
+                    interval_seconds=resolved_settings.invocation_reconcile_interval_seconds,
+                    stale_after_seconds=resolved_settings.invocation_stale_after_seconds,
+                ),
+                name="asg-invocation-reconciler",
+            )
+        try:
+            if mcp_server is None:
+                yield
+            else:
+                async with AsyncExitStack() as stack:
+                    await stack.enter_async_context(mcp_server.session_manager.run())
+                    yield
+        finally:
+            if reconciler is not None:
+                reconciler.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await reconciler
+            await engine.dispose()
+
+    application.router.lifespan_context = lifespan
     return application
 
 

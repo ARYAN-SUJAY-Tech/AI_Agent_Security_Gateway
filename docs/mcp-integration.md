@@ -816,3 +816,52 @@ control-plane REST APIs, agent registration and credential lifecycle,
 administrator operations, MCP endpoint authentication contract,
 request/response models, status codes, and API-level authorization
 requirements.
+
+------------------------------------------------------------------------
+
+## 19. Milestone 6 implementation profile
+
+The implementation profile is recorded in ADR 0006 and amended by the
+Milestone 6 hardening ADRs 0007 (egress), 0008 (invocation outcomes and
+bounded responses) and 0009 (active versions and discovery).
+
+- Official Python SDK: `mcp==2.3.0`, pinned together with `mcp-types`,
+  `httpx2` and `httpcore2`. The low-level `Server` API serves dynamic,
+  database-backed tool catalogues. Both protocol eras work: 2026-07-28
+  (`server/discover`) and the legacy `initialize` handshake.
+- Inbound endpoint: `/mcp`, Streamable HTTP, stateless, JSON response mode.
+  The SDK rejects `Mcp-Method` and `Mcp-Name` headers that do not match the
+  body.
+- Authentication: the existing gateway opaque bearer credential, revalidated
+  on every HTTP exchange. This is not an OAuth 2.0 profile.
+- Tool versions: one explicit active version per tool
+  (`tools.active_version_id`). Discovery and execution use only that version.
+- Discovery: deny-aware, ordered by public name, with signed tenant- and
+  agent-bound cursors, `ttlMs=0` and `cacheScope=private`.
+- Invocation order:
+  1. resolve the tool;
+  2. authorize, with the audit committed first;
+  3. validate arguments;
+  4. run pre-dispatch checks;
+  5. commit a `tool.dispatch` event;
+  6. make exactly one upstream call;
+  7. record a terminal `tool.execution` event of `success`, `failure` or
+     `unknown`.
+- Input schema: JSON Schema Draft 2020-12, local JSON-pointer references
+  only, with bounded size, depth, expansion, branches, references and
+  patterns.
+- Upstream egress:
+  - an exact `(scheme, host, port)` allowlist;
+  - pinned connections in direct mode;
+  - a Squid egress proxy in proxy mode, required in production;
+  - no environment proxies, no redirects, no compressed bodies;
+  - streaming size limits.
+- Upstream credentials: configured secret references fail closed until the
+  Milestone 8 secret provider.
+- Multi-round-trip `input_required` results from upstreams are refused, never
+  replayed.
+- Tool discovery from upstreams returns proposals only and does not
+  auto-approve or publish tools.
+
+Release evidence and remaining limitations: `docs/m6-review.md` and
+`docs/operations/runbook.md`.

@@ -11,26 +11,32 @@ requires-python = ">=3.12,<3.14"
 license = { text = "Proprietary" }
 authors = [{ name = "AI Agent Security Gateway contributors" }]
 dependencies = [
-  "fastapi==0.121.3",
+  "fastapi==0.165.0",
   "uvicorn[standard]==0.38.0",
   "pydantic==2.12.4",
   "pydantic-settings==2.11.0",
-  "python-dotenv==1.2.1",
+  "python-dotenv==1.2.4",
   "SQLAlchemy[asyncio]==2.0.44",
   "asyncpg==0.30.0",
   "alembic==1.17.1",
-  "anyio==4.10.0",
+  "anyio==4.16.0",
   "httpx==0.28.1",
-  "PyJWT[crypto]==2.10.1",
+  "PyJWT[crypto]==2.15.1",
+  "mcp==2.3.0",
+  "mcp-types==2.3.0",
+  "httpx2==2.16.0",
+  "httpcore2==2.16.0",
+  "jsonschema==4.26.0",
 ]
 
 [project.optional-dependencies]
 dev = [
   "httpx==0.28.1",
-  "pytest==8.4.2",
-  "pytest-asyncio==1.2.0",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
   "ruff==0.14.5",
   "mypy==1.18.2",
+  "types-jsonschema==4.26.0.20261006",
 ]
 
 [tool.hatch.build.targets.wheel]

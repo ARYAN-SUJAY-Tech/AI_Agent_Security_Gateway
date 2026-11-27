@@ -10,12 +10,12 @@ WORKDIR /srv/asg
 RUN groupadd --system --gid 10001 asg \
     && useradd --system --uid 10001 --gid asg --home-dir /srv/asg --shell /usr/sbin/nologin asg
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md constraints.txt ./
 COPY alembic.ini ./alembic.ini
 COPY backend ./backend
 
 RUN python -m pip install --upgrade pip==25.3 \
-    && python -m pip install .
+    && python -m pip install --constraint constraints.txt .
 
 USER 10001:10001
 EXPOSE 8000

@@ -1,27 +1,73 @@
 name: ai-agent-security-gateway
 
+# Network topology (ADR 0007):
+#   asg_internal  internal-only; api, postgres, egress-proxy and the forwarders.
+#                 Containers here have no route to the outside world.
+#   asg_egress    the egress proxy's only external network.
+#   asg_edge      the forwarders that publish ports to 127.0.0.1 on the host.
+# The api container is attached to asg_internal only, so its sole path to an
+# upstream MCP server is the egress proxy, which enforces the destination policy.
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+
 services:
   postgres:
+    <<: *hardening
     image: postgres:17.6-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: asg
       POSTGRES_USER: asg
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks: [asg_internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U asg -d asg"]
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 5s
-    security_opt:
-      - no-new-privileges:true
+
+  egress-config:
+    # One-shot: renders the proxy allowlist from the same setting the gateway uses.
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: none
+    user: "0:0"
+    environment:
+      UPSTREAM_ALLOWED_DESTINATIONS: ${UPSTREAM_ALLOWED_DESTINATIONS:-[]}
+    command:
+      - python
+      - -m
+      - app.cli.render_egress_config
+      - --output
+      - /egress-config/destinations.conf
+    volumes:
+      - egress_config:/egress-config
+    restart: "no"
+
+  egress-proxy:
+    <<: *hardening
+    image: ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
+    restart: unless-stopped
+    depends_on:
+      egress-config:
+        condition: service_completed_successfully
+    volumes:
+      - ./deploy/egress/squid.conf:/etc/squid/squid.conf:ro
+      - egress_config:/etc/squid/asg:ro
+    tmpfs:
+      - /run/squid:size=1m
+      - /tmp:size=16m
+    networks: [asg_internal, asg_egress]
 
   api:
+    <<: *hardening
     build:
       context: .
       dockerfile: Dockerfile
@@ -43,16 +89,49 @@ services:
       ADMIN_OIDC_JWKS_TIMEOUT_SECONDS: ${ADMIN_OIDC_JWKS_TIMEOUT_SECONDS:-5}
       CREDENTIAL_SECRET_TTL_DAYS: ${CREDENTIAL_SECRET_TTL_DAYS:-90}
       CREDENTIAL_ROTATION_MAX_OVERLAP_SECONDS: ${CREDENTIAL_ROTATION_MAX_OVERLAP_SECONDS:-3600}
-    ports:
-      - "127.0.0.1:8000:8000"
+      UPSTREAM_ALLOWED_DESTINATIONS: ${UPSTREAM_ALLOWED_DESTINATIONS:-[]}
+      UPSTREAM_EGRESS_PROXY_URL: http://egress-proxy:3128
+      MCP_CURSOR_SECRET: ${MCP_CURSOR_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
+      egress-proxy:
+        condition: service_started
+    networks: [asg_internal]
     read_only: true
     tmpfs:
       - /tmp:size=16m,noexec,nosuid,nodev
-    security_opt:
-      - no-new-privileges:true
+
+  edge-api:
+    # Publishes the API on the host loopback; the api itself has no external network.
+    <<: *hardening
+    image: alpine/socat@sha256:5aa280c6fc5bee94dbd2bbdf2a58d30f50396eaa110be84b03636945b157ae68
+    restart: unless-stopped
+    command: ["TCP-LISTEN:8000,fork,reuseaddr", "TCP:api:8000"]
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [asg_internal, asg_edge]
+    read_only: true
+
+  edge-postgres:
+    # Host access for migrations tooling and the opt-in integration tests.
+    <<: *hardening
+    image: alpine/socat@sha256:5aa280c6fc5bee94dbd2bbdf2a58d30f50396eaa110be84b03636945b157ae68
+    restart: unless-stopped
+    command: ["TCP-LISTEN:5432,fork,reuseaddr", "TCP:postgres:5432"]
+    depends_on: [postgres]
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks: [asg_internal, asg_edge]
+    read_only: true
+
+networks:
+  asg_internal:
+    internal: true
+  asg_egress: {}
+  asg_edge: {}
 
 volumes:
   postgres_data:
+  egress_config:
