@@ -1,0 +1,71 @@
+# Evaluation Vault for the gateway's upstream secrets (ADR 0011).
+#
+#   docker compose -f compose.yaml -f compose.vault.yaml up --build -d
+#
+# Adds a persistent Vault server that bootstraps itself (vault-init), a
+# read-only policy for the gateway, and a scoped gateway token, and switches
+# the gateway to SECRET_PROVIDER=vault. Store secrets with
+# deploy/vault/put-secret.sh; the UI is at http://127.0.0.1:8200
+# (deploy/vault/root-token.sh prints the sign-in token).
+#
+# Evaluation only: the unseal key and root token are kept in a local volume.
+# In production point VAULT_ADDR at your organization's Vault instead.
+
+x-vault-image: &vault-image hashicorp/vault@sha256:268bb80aa9c6d13d65fcfa05c0c268caca068952240a8087291a6ce0b66e3a10
+
+services:
+  vault:
+    image: *vault-image
+    restart: unless-stopped
+    command: ["server"]
+    cap_add: [IPC_LOCK]
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+    volumes:
+      - ./deploy/vault/vault.hcl:/vault/config/vault.hcl:ro
+      - vault_data:/vault/file
+    networks: [asg_internal, asg_edge]
+    ports:
+      - "127.0.0.1:8200:8200"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:8200/v1/sys/health?uninitcode=200&sealedcode=200&standbycode=200' >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    security_opt:
+      - no-new-privileges:true
+
+  vault-init:
+    image: *vault-image
+    restart: "no"
+    entrypoint: ["sh", "/init.sh"]
+    environment:
+      VAULT_ADDR: http://vault:8200
+      SECRET_PATH_PREFIX: ${SECRET_PATH_PREFIX:-asg}
+    volumes:
+      - ./deploy/vault/init.sh:/init.sh:ro
+      - ./deploy/vault/store-secret.sh:/store-secret.sh:ro
+      - vault_keys:/vault-keys
+      - vault_token:/vault-token
+    networks: [asg_internal]
+    depends_on:
+      vault:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    environment:
+      SECRET_PROVIDER: vault
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN_FILE: /run/vault/token
+    volumes:
+      - vault_token:/run/vault:ro
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
+
+volumes:
+  vault_data:
+  vault_keys:
+  vault_token:

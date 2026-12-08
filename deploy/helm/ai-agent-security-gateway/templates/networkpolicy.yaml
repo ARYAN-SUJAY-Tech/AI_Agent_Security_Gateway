@@ -1,0 +1,97 @@
+{{- if .Values.networkPolicy.enabled }}
+# Gateway: the egress proxy is its only route to upstreams (ADR 0007).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "asg.fullname" . }}-gateway
+  labels:
+    {{- include "asg.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "asg.gatewaySelector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+        {{- with .Values.networkPolicy.ingressNamespaceSelector }}
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+        {{- end }}
+      ports:
+        - {port: 8000, protocol: TCP}
+  egress:
+    - to:  # cluster DNS (service names for the proxy, database and Vault)
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "asg.proxySelector" . | nindent 14 }}
+      ports:
+        - {port: 3128, protocol: TCP}
+    {{- range $target := list .Values.networkPolicy.database .Values.networkPolicy.vault }}
+    {{- if or $target.cidr $target.podSelector }}
+    - to:
+        {{- if $target.cidr }}
+        - ipBlock: {cidr: {{ $target.cidr }}}
+        {{- end }}
+        {{- if $target.podSelector }}
+        - podSelector:
+            matchLabels:
+              {{- toYaml $target.podSelector | nindent 14 }}
+          {{- with $target.namespaceSelector }}
+          namespaceSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+        {{- end }}
+      ports:
+        - {port: {{ $target.port }}, protocol: TCP}
+    {{- end }}
+    {{- end }}
+---
+# Egress proxy: accepts only the gateway; reaches only public addresses on approved ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "asg.fullname" . }}-egress-proxy
+  labels:
+    {{- include "asg.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "asg.proxySelector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "asg.gatewaySelector" . | nindent 14 }}
+      ports:
+        - {port: 3128, protocol: TCP}
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml .Values.networkPolicy.proxyDeniedCidrs | nindent 14 }}
+      ports:
+        {{- range .Values.egressProxy.allowedEgressPorts }}
+        - {port: {{ . }}, protocol: TCP}
+        {{- end }}
+{{- end }}

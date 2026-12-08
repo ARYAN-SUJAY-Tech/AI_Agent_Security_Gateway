@@ -1,5 +1,8 @@
 # Engineering documentation
 
+**Operators start with [Getting started](getting-started.md)** and, on
+Kubernetes, [Deploying with Helm](deploy-kubernetes.md).
+
 The Phase 1 design contract is maintained in these documents:
 
 - [Architecture](architecture.md)

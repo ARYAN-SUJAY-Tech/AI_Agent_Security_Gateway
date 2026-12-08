@@ -50,6 +50,7 @@ from mcp.types import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app import __version__
 from app.auth.principals import AgentPrincipal
 from app.authorization.service import (
     AuthorizationAuditError,
@@ -204,7 +205,7 @@ class MCPGateway:
     def build_server(self) -> Server:
         return Server(
             "AI Agent Security Gateway",
-            version="0.6.0",
+            version=__version__,
             on_list_tools=self.list_tools,
             on_call_tool=self.call_tool,
         )

@@ -832,3 +832,17 @@ pattern length.
 | Token pass-through / confused deputy | OAuth tokens obtained by the gateway for the upstream's `resource`; inbound tokens never forwarded | `test_oauth_client_credentials_flow`, interoperability header assertions |
 | Header injection via credential config | Header names validated; hop-by-hop, MCP routing, cookie and forwarding headers refused | `test_forbidden_injection_headers` |
 | Upstream flapping exhausting the gateway | Per-upstream circuit breaker, fail fast before dispatch | `test_circuit_breaker_*` |
+
+------------------------------------------------------------------------
+
+## Release 0.8 threat-model notes (team, audit, deployment)
+
+| Threat | Control | Evidence |
+|---|---|---|
+| Administrator privilege escalation | Only owners grant `owner` or `admin`; admins manage only operators and auditors, including by promotion | `test_invite_escalation_rules`, `test_admin_cannot_modify_owners_or_admins` |
+| Lock-out or hostile takeover | The last active owner cannot be demoted or disabled, and owner changes are serialized | `test_last_owner_cannot_be_removed` |
+| Departed admin keeps access | Membership is checked on every request; disabling applies immediately | `test_invited_admin_can_sign_in_and_is_cut_off_when_disabled` |
+| Cross-tenant audit or team access | Organization-scoped queries; audit cursors signed and bound to organization and caller | `test_team_routes_are_tenant_scoped`, `test_audit_search_filters_and_paginates` |
+| Unbounded audit export | Window of 31 days or less, at most 200,000 rows, explicit truncation marker, `no-store` | `test_audit_export_streams_ndjson_for_a_bounded_window` |
+| Kubernetes egress bypass | NetworkPolicy: the gateway reaches only DNS, the proxy, the database and Vault; the proxy reaches only public addresses on approved ports | chart `networkpolicy.yaml`; CI `helm` job (kubeconform strict, Kubernetes 1.27 and 1.30) |
+| Tampered release image | Keyless cosign signature, SBOM and provenance attestations; chart pins by digest | `.github/workflows/release.yml` |

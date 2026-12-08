@@ -7,9 +7,12 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 
+from app import __version__
 from app.api.health import router as health_router
+from app.api.v1.audit import router as audit_router
 from app.api.v1.grants import router as grants_router
 from app.api.v1.identity import router as identity_router
+from app.api.v1.memberships import router as memberships_router
 from app.api.v1.tools import router as tools_router
 from app.api.v1.upstreams import router as upstreams_router
 from app.core.config import Settings, get_settings
@@ -24,7 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings or get_settings()
     application = FastAPI(
         title=resolved_settings.app_name,
-        version="0.6.0",
+        version=__version__,
         description=(
             "A tenant-aware, policy-enforcing gateway for AI agent tool execution. "
             "This release adds an authenticated MCP Streamable HTTP endpoint and "
@@ -41,6 +44,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(upstreams_router)
     application.include_router(tools_router)
     application.include_router(grants_router)
+    application.include_router(memberships_router)
+    application.include_router(audit_router)
 
     from app.upstream_secrets.resolver import CredentialResolver
 

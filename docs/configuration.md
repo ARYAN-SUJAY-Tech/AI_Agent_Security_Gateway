@@ -75,7 +75,7 @@ of truth is `backend/app/core/config.py`.
 | Variable | Default | Notes |
 |---|---|---|
 | `SECRET_PROVIDER` | `none` | `vault`, `development` (refused outside local/test) or `none`. With `none`, credentialed upstreams fail closed. |
-| `VAULT_ADDR` | unset | Required for `vault`. HTTPS, except `http://` to loopback in local/test. |
+| `VAULT_ADDR` | unset | Required for `vault`. HTTPS; plain `http://` is accepted only in local/test, for example the Compose evaluation Vault at `http://vault:8200`. |
 | `VAULT_TOKEN_FILE` | unset | Path to a file holding the Vault token. It is re-read on every lookup, so it works with Vault Agent sinks. **prod**: required (not `VAULT_TOKEN`). |
 | `VAULT_TOKEN` | unset | Local/test convenience only; set exactly one of `VAULT_TOKEN` and `VAULT_TOKEN_FILE`. |
 | `VAULT_NAMESPACE` | unset | Vault Enterprise / HCP namespace. |

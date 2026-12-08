@@ -1,0 +1,11 @@
+AI Agent Security Gateway {{ .Chart.AppVersion }} is deploying as "{{ include "asg.fullname" . }}".
+
+1. Wait for the migration job and pods:
+     kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "asg.fullname" . }}
+2. Verify egress enforcement from inside a gateway pod:
+     kubectl -n {{ .Release.Namespace }} exec -i deploy/{{ include "asg.fullname" . }} -- python - < deploy/egress/verify_egress.py
+3. Bootstrap the first owner (once):
+     kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "asg.fullname" . }} -- \
+       python -m app.cli.bootstrap_organization --name "Acme" --slug acme \
+       --issuer "{{ .Values.oidc.issuer }}" --subject "<owner sub claim>" --email "owner@acme.example"
+4. Continue with docs/getting-started.md (onboard upstreams, agents and tools).

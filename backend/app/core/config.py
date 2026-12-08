@@ -184,11 +184,9 @@ class Settings(BaseSettings):
             if not self.vault_addr:
                 raise ValueError("SECRET_PROVIDER=vault requires VAULT_ADDR")
             vault = urlparse(self.vault_addr)
-            loopback = vault.hostname in {"127.0.0.1", "localhost", "::1"}
-            if vault.scheme != "https" and not (
-                development and vault.scheme == "http" and loopback
-            ):
-                raise ValueError("VAULT_ADDR must use HTTPS (HTTP only for loopback in local/test)")
+            # Plain HTTP only for local/test (e.g. the Compose evaluation Vault).
+            if vault.scheme != "https" and not (development and vault.scheme == "http"):
+                raise ValueError("VAULT_ADDR must use HTTPS (plain HTTP only in local/test)")
             if vault.username or vault.password or vault.query or vault.fragment:
                 raise ValueError("VAULT_ADDR must not contain credentials, query or fragment")
             if (self.vault_token is None) == (self.vault_token_file is None):

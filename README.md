@@ -66,6 +66,17 @@ audit persistence before an upstream MCP request is made.
 
   See [ADR 0011](docs/adr/0011-upstream-secrets-and-production-connectivity.md).
 
+- **Release 0.8 — production usability:**
+  - Team management API, with anti-escalation rules and last-owner
+    protection.
+  - Audit search and NDJSON export for SIEMs.
+  - A self-bootstrapping evaluation Vault (`compose.vault.yaml`).
+  - A hardened Helm chart with NetworkPolicy-enforced egress.
+  - A signed multi-arch release image with SBOM and provenance.
+
+  **Start here: [docs/getting-started.md](docs/getting-started.md)**
+  ([Kubernetes](docs/deploy-kubernetes.md)).
+
 ## Requirements
 
 - Python 3.12

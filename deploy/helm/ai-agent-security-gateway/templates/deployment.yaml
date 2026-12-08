@@ -1,0 +1,86 @@
+{{- include "asg.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "asg.fullname" . }}
+  labels:
+    {{- include "asg.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "asg.gatewaySelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "asg.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "asg.serviceAccountName" . }}
+      automountServiceAccountToken: {{ hasKey .Values.podAnnotations "vault.hashicorp.com/agent-inject" }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "asg.podSecurity" . | nindent 8 }}
+      # Longer than uvicorn's 30 s graceful drain (ADR 0011).
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: gateway
+          image: {{ include "asg.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            {{- include "asg.env" . | nindent 12 }}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- include "asg.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.secrets.vault.tokenSecretName }}
+            - {name: vault-token, mountPath: /run/vault, readOnly: true}
+            {{- end }}
+            {{- if .Values.secrets.vault.caSecretName }}
+            - {name: vault-ca, mountPath: /run/vault-ca, readOnly: true}
+            {{- end }}
+            {{- if .Values.upstreamCaSecretName }}
+            - {name: upstream-ca, mountPath: /run/upstream-ca, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+        {{- if .Values.secrets.vault.tokenSecretName }}
+        - name: vault-token
+          secret: {secretName: {{ .Values.secrets.vault.tokenSecretName }}, defaultMode: 0440}
+        {{- end }}
+        {{- if .Values.secrets.vault.caSecretName }}
+        - name: vault-ca
+          secret: {secretName: {{ .Values.secrets.vault.caSecretName }}}
+        {{- end }}
+        {{- if .Values.upstreamCaSecretName }}
+        - name: upstream-ca
+          secret: {secretName: {{ .Values.upstreamCaSecretName }}}
+        {{- end }}

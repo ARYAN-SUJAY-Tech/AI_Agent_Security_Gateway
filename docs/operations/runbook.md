@@ -154,6 +154,25 @@ sends the secret.
 **Shutdown.** The container drains in-flight calls for up to 30 s on SIGTERM.
 Give orchestrators a grace period of at least 40 s.
 
+## 6b. Team, audit export and the evaluation Vault
+
+- **Team.** Manage administrators with `/api/v1/memberships`. Only owners
+  grant owner or admin. The last active owner cannot be removed or demoted.
+  Disabling someone takes effect on their next request.
+- **SIEM ingestion.** Poll
+  `GET /api/v1/audit-events/export?since=<last checkpoint>&until=<now>`
+  (NDJSON, oldest first, window of 31 days or less, at most 200,000 rows).
+  A final `{"truncated": true}` line means the window was too large: narrow
+  it. Use an `auditor` account for the collector.
+- **Evaluation Vault** (`compose.vault.yaml`). `vault-init` unseals Vault and
+  issues a fresh read-only gateway token on every `up`. Secrets persist in
+  the `vault_data` volume. The unseal key and root token live in the
+  `vault_keys` volume, which is convenient but not production-grade; for
+  production use your own Vault with auto-unseal. Use
+  `deploy/vault/put-secret.sh` to store secrets and
+  `deploy/vault/root-token.sh` to sign in to the UI. If your stack uses a
+  non-default Compose project name, set `COMPOSE_PROJECT_NAME` first.
+
 ## 7. Known limitations (Milestone 6)
 
 - Vault KV v2 is the only production secret provider; cloud secret managers

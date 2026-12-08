@@ -94,25 +94,6 @@ def text_of(result: Any) -> str:
     return " ".join(getattr(item, "text", "") for item in result.content)
 
 
-async def audit_trail(organization_id: uuid.UUID) -> list[tuple[str, str, str | None]]:
-    from sqlalchemy import select
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from app.database.models import AuditEvent
-
-    engine = create_async_engine(_common.database_url())
-    try:
-        async with async_sessionmaker(engine)() as session:
-            rows = await session.execute(
-                select(AuditEvent.event_type, AuditEvent.actor_type, AuditEvent.reason_code)
-                .where(AuditEvent.organization_id == organization_id)
-                .order_by(AuditEvent.occurred_at)
-            )
-            return [(row[0], row[1], row[2]) for row in rows.all()]
-    finally:
-        await engine.dispose()
-
-
 async def main() -> int:
     async with httpx.AsyncClient(timeout=60) as http:
         try:
@@ -455,8 +436,16 @@ async def main() -> int:
             "service restored with the newly approved v2",
         )
 
-        step("Audit trail for this organization")
-        trail = await audit_trail(organization_id)
+        step("Audit trail, read by the auditor through the audit API")
+        response = await api("auditor", "GET", "/api/v1/audit-events?limit=200")
+        items = list(reversed(response.json()["data"]["items"]))  # oldest first
+        trail = [(i["event_type"], i["actor_type"], i["reason_code"]) for i in items]
+        correlation = allowed.meta["io.asg/correlationId"]
+        one_call = await api("auditor", "GET", f"/api/v1/audit-events?correlation_id={correlation}")
+        check(
+            len(one_call.json()["data"]["items"]) == 3,
+            "one tool call = authorization, dispatch and execution events",
+        )
         for event_type, actor, reason in trail:
             print(f"   {actor:6} {event_type}{f' ({reason})' if reason else ''}")
         kinds = {event for event, _actor, _reason in trail}

@@ -1,0 +1,130 @@
+# Values for the AI Agent Security Gateway chart. See docs/deploy-kubernetes.md.
+
+image:
+  repository: ghcr.io/aryan-sujay-tech/ai_agent_security_gateway
+  tag: ""            # defaults to the chart appVersion
+  digest: ""         # set to pin an exact signed image (recommended)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 2
+
+gateway:
+  # Externally visible host:port and browser origins allowed to call /mcp.
+  allowedHosts: []          # e.g. ["gateway.example.com:443"]
+  allowedOrigins: []        # e.g. ["https://console.example.com"]
+  # Exact upstream origins; the same list renders the egress proxy rules.
+  upstreamAllowedDestinations: []   # e.g. ["https://mcp.vendor.example"]
+  logLevel: INFO
+  # Extra non-secret settings (see docs/configuration.md), e.g. TOOL_DRIFT_CHECK_INTERVAL_SECONDS.
+  extraEnv: {}
+
+# Administrator OIDC (required for the control plane).
+oidc:
+  issuer: ""
+  audience: ""
+  jwksUrl: ""
+
+# Kubernetes Secret holding DATABASE_URL and MCP_CURSOR_SECRET (>= 32 chars).
+# Create it yourself (or with External Secrets / Vault); the chart never stores secrets.
+existingSecret:
+  name: ""                   # required
+  databaseUrlKey: DATABASE_URL
+  cursorSecretKey: MCP_CURSOR_SECRET
+
+# Upstream secrets (ADR 0011).
+secrets:
+  provider: none             # vault | none
+  vault:
+    addr: ""                 # https://vault.example.com
+    namespace: ""
+    kvMount: secret
+    pathPrefix: asg
+    # Where the Vault token file appears in the pod. With the Vault Agent
+    # Injector use /vault/secrets/token and the podAnnotations below; or mount
+    # a Kubernetes Secret with tokenSecretName.
+    tokenFile: /vault/secrets/token
+    tokenSecretName: ""      # optional: Secret with key "token", mounted at /run/vault
+    caSecretName: ""         # optional: Secret with key "ca.crt" (private CA for Vault)
+  cacheTtlSeconds: 60
+
+# Optional private CA bundle for upstreams (Secret with key "ca-bundle.crt").
+upstreamCaSecretName: ""
+
+podAnnotations: {}
+  # Vault Agent Injector example:
+  # vault.hashicorp.com/agent-inject: "true"
+  # vault.hashicorp.com/role: "asg-gateway"
+  # vault.hashicorp.com/agent-inject-token: "true"
+
+resources:
+  requests: {cpu: 250m, memory: 256Mi}
+  limits: {memory: 512Mi}
+
+service:
+  type: ClusterIP
+  port: 8000
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecretName: ""
+  annotations: {}
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+migrations:
+  enabled: true              # pre-install/pre-upgrade hook: alembic upgrade head
+  # Use a migration-owner database URL (separate role) from this Secret key if set.
+  databaseUrlKey: ""
+
+egressProxy:
+  image: ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
+  replicaCount: 2
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  # Ports the proxy may open to the internet (must cover every destination port).
+  allowedEgressPorts: [443]
+
+networkPolicy:
+  enabled: true
+  # Namespace labels allowed to reach the gateway (e.g. the ingress controller's
+  # {kubernetes.io/metadata.name: ingress-nginx}); empty = same namespace only.
+  ingressNamespaceSelector: {}
+  # Where PostgreSQL and Vault live, for the gateway's egress rules.
+  database:
+    cidr: ""                 # e.g. 10.20.0.0/16 for a managed database
+    podSelector: {}          # or an in-cluster PostgreSQL: pod labels, e.g. {app: postgres}
+    namespaceSelector: {}    # namespace labels, e.g. {kubernetes.io/metadata.name: db}
+    port: 5432
+  vault:
+    cidr: ""
+    podSelector: {}
+    namespaceSelector: {}
+    port: 8200
+  # The proxy may reach the internet but never these ranges.
+  proxyDeniedCidrs:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 100.64.0.0/10
+    - 169.254.0.0/16
+    - 127.0.0.0/8
+    - 0.0.0.0/8
+    - 224.0.0.0/4
+    - 240.0.0.0/4
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}

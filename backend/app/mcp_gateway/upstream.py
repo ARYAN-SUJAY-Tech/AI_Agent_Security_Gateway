@@ -50,6 +50,7 @@ from mcp.types import (
 from mcp.types import Tool as MCPTool
 from pydantic import TypeAdapter
 
+from app import __version__
 from app.core.config import Settings
 from app.mcp_gateway.destinations import (
     Destination,
@@ -61,7 +62,7 @@ from app.mcp_gateway.destinations import (
 )
 
 ExecutionState = Literal["succeeded", "failed", "outcome_unknown"]
-_CLIENT_INFO = Implementation(name="ai-agent-security-gateway", version="0.6.0")
+_CLIENT_INFO = Implementation(name="ai-agent-security-gateway", version=__version__)
 _STRIPPED_REQUEST_HEADERS = ("authorization", "cookie", "proxy-authorization")
 _CALL_RESULT_ADAPTER: TypeAdapter[CallToolResult | InputRequiredResult] = TypeAdapter(
     CallToolResult | InputRequiredResult
@@ -457,7 +458,10 @@ async def _connected_client(
         trust_env=False,
         follow_redirects=False,
         timeout=httpx2.Timeout(timeout_seconds),
-        headers={"accept-encoding": "identity", "user-agent": "ai-agent-security-gateway/0.6"},
+        headers={
+            "accept-encoding": "identity",
+            "user-agent": f"ai-agent-security-gateway/{__version__}",
+        },
     )
     async with http_client:
         transport = streamable_http_client(

@@ -32,6 +32,8 @@ jobs:
           python -m pip check
       - name: Dependency lock review
         run: python scripts/check_dependency_lock.py
+      - name: Release versions agree (app, pyproject, Helm chart)
+        run: python scripts/check_versions.py
       - run: ruff check backend scripts deploy dev
       - run: ruff format --check backend scripts deploy dev
       - run: mypy backend/app
@@ -112,6 +114,40 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" \
             ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 \
             git /repo --redact --no-banner --exit-code 1
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chart squid.conf matches deploy/egress/squid.conf
+        run: diff <(tail -n +2 deploy/helm/ai-agent-security-gateway/files/squid.conf) deploy/egress/squid.conf
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Lint, render and validate (Kubernetes 1.27 and 1.30)
+        run: |
+          cat > /tmp/values.yaml <<'VALUES'
+          existingSecret: {name: asg-secrets}
+          gateway:
+            allowedHosts: ["gateway.example.com:443"]
+            allowedOrigins: ["https://console.example.com"]
+            upstreamAllowedDestinations: ["https://mcp.vendor.example"]
+          oidc: {issuer: "https://idp.example.com/", audience: asg, jwksUrl: "https://idp.example.com/jwks"}
+          secrets: {provider: vault, vault: {addr: "https://vault.example.com", tokenSecretName: vault-token}}
+          ingress: {enabled: true, host: gateway.example.com}
+          autoscaling: {enabled: true}
+          networkPolicy: {database: {cidr: 10.20.0.0/16}}
+          VALUES
+          chart=deploy/helm/ai-agent-security-gateway
+          helm lint "$chart" -f /tmp/values.yaml
+          helm template asg "$chart" -f /tmp/values.yaml > /tmp/rendered.yaml
+          for version in 1.27.0 1.30.0; do
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary \
+              -kubernetes-version "$version" - < /tmp/rendered.yaml
+          done
+          # Missing required values must fail with a clear message.
+          if helm template asg "$chart" > /dev/null 2>&1; then exit 1; fi
 
   egress:
     name: Egress enforcement (Compose)

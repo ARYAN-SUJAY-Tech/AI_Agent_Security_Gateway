@@ -50,6 +50,11 @@ a guided walkthrough that exercises every step below and checks each result.
 | POST | `/api/v1/agents/{id}/grants` | owner, admin | Scoped allow or deny grant |
 | GET | `/api/v1/agents/{id}/grants` | all | List grants |
 | DELETE | `/api/v1/agents/{id}/grants/{grant_id}` | owner, admin | Revoke; takes effect on the next request |
+| GET | `/api/v1/memberships` | owner, admin, auditor | List administrators |
+| POST | `/api/v1/memberships` | owner (any role); admin (operator or auditor only) | Invite by OIDC `sub` claim |
+| PATCH | `/api/v1/memberships/{id}` | owner; admin (operators and auditors only) | Change role, or disable; the last active owner is protected |
+| GET | `/api/v1/audit-events` | all | Search: `event_type` (a trailing `.` selects a family), `outcome`, `agent_id`, `tool_id`, `correlation_id`, `since`, `until`, `limit`, `cursor` |
+| GET | `/api/v1/audit-events/export?since=…&until=…` | owner, admin, auditor | NDJSON stream, oldest first, window of 31 days or less |
 
 ## Walkthrough
 

@@ -491,7 +491,7 @@ def test_tool_errors_do_not_trip_the_breaker():
         ),
         (
             {
-                "app_env": "test",
+                "app_env": "staging",
                 "secret_provider": "vault",
                 "vault_addr": "http://vault.internal:8200",
                 "vault_token": "t",
@@ -538,3 +538,14 @@ async def test_egress_proxy_outage_fails_closed_without_reaching_upstream():
             target, "ok", {}, settings=settings, timeout_seconds=5, trace=InvocationTrace()
         )
     assert excinfo.value.state == "failed"
+
+
+def test_plain_http_vault_allowed_only_in_local_and_test():
+    for environment in ("local", "test"):
+        settings = Settings(
+            app_env=environment,
+            secret_provider="vault",
+            vault_addr="http://vault:8200",
+            vault_token_file="/run/vault/token",
+        )
+        assert settings.vault_addr == "http://vault:8200"

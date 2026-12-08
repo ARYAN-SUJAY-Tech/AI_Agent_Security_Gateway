@@ -1,0 +1,8 @@
+apiVersion: v2
+name: ai-agent-security-gateway
+description: Tenant-aware security gateway between AI agents and MCP tools (authorization, audit-before-execute, enforced egress, tool pinning, upstream secrets).
+type: application
+version: 0.8.0
+appVersion: "0.8.0"
+kubeVersion: ">=1.27.0-0"
+keywords: [mcp, ai-agents, security, gateway, authorization]
