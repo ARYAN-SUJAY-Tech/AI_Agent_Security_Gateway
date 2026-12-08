@@ -86,20 +86,51 @@ s=get_settings(); e,f=create_database_resources(s); \
 print(asyncio.run(reconcile_stale_dispatches(f, stale_after_seconds=s.invocation_stale_after_seconds)))"
 ```
 
-## 6. Rolling back a tool version
+## 6. Onboarding, rollback and drift (Milestone 7)
 
-Versions are immutable. To roll back, re-point the active version with
-`app.services.tool_versions.activate_tool_version` and a reason. The change
-is audited as `tool.version.activated` / `TOOL_VERSION_ROLLBACK`. Discovery
-and calls switch on the next request. The admin API for this arrives in
-Milestone 7.
+Onboarding is API-only; the full route table and a walkthrough are in
+`docs/control-plane.md`. The order is:
+1. register and enable the upstream;
+2. discover its tools;
+3. review the proposal's flags and diff;
+4. create the tool;
+5. propose a version (quote the digest);
+6. have it approved (quote the digest), by a different person for
+   high-risk tools;
+7. activate it;
+8. grant access.
+
+**Rollback.** Activate the previous, `deprecated` version, with a reason. It
+is audited as `tool.version.activated` / `TOOL_VERSION_ROLLBACK`. Rollback is
+refused with `DEFINITION_DRIFTED` if the upstream no longer serves that
+version's pinned definition.
+
+**Quarantine** (`asg.alert.tool_quarantined`). The upstream changed or
+removed an approved tool, and the active version stopped executing at once.
+1. Look at `GET /api/v1/tool-proposals?status=pending` for the new
+   definition, and its `diff`.
+2. If the change is expected, propose, approve and activate a new version.
+3. If not, reject the proposal, keep the tool disabled, and contact the
+   upstream owner. Treat unexplained description changes as possible
+   prompt-injection attempts.
+
+**`asg.alert.drift_check_failed`.** The scheduled re-check could not reach an
+upstream. Unreachable is not drift, so nothing is quarantined, but drift
+cannot be detected either until the upstream answers again.
 
 ## 7. Known limitations (Milestone 6)
 
 - No secret-provider adapter yet (M8). Upstreams with `credential_secret_ref`
   fail closed with `SECRET_PROVIDER_UNAVAILABLE`.
-- No admin API for upstream and tool onboarding, approval or rollback yet
-  (M7). These are service-level operations only.
+- Administrator accounts and memberships are still provisioned out-of-band
+  (`app.cli.bootstrap_organization`); there is no membership API yet.
+- Versions created before 0009 have no definition digest. They are not
+  drift-checked, and they cannot be re-activated once the upstream has been
+  discovered.
+- Review flags are heuristics, and drift detection runs on a schedule (default
+  hourly): an upstream can change between checks. Pinning prevents a changed
+  definition from being *approved*, but it cannot stop an upstream from
+  behaving differently for the same definition.
 - In-process limits only: concurrency slots are per process. Distributed
   limits, rate limits and quotas arrive in M10.
 - Upstream `input_required` (multi-round-trip) and Tasks results are refused.

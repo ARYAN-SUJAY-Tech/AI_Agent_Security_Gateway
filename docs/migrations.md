@@ -10,6 +10,7 @@ release.
 | `0001_core_tenants` … `0006_audit` | 2 | Phase 1 schema, tenant constraints, append-only audit |
 | `0007_credential_rotation` | 3 | Bounded credential overlap (`revokes_at`) |
 | `0008_invocation_outcomes` | 6 | Invocation outcome states, explicit active tool versions |
+| `0009_tool_governance` | 7 | Tool proposals, version lifecycle with state-machine trigger, upstream revocation, revisions |
 
 ## 0008_invocation_outcomes (Milestone 6)
 
@@ -67,3 +68,52 @@ Tested by:
 - Compose now runs `api` on an internal-only network behind the Squid egress
   proxy. Rebuild with `docker compose up --build -d`. The existing
   `postgres_data` volume is kept.
+
+## 0009_tool_governance (Milestone 7)
+
+What it changes:
+
+1. **New table `tool_proposals`.** Stores untrusted discovered definitions
+   pinned by `definition_digest` (SHA-256). It has review status
+   (`pending`/`accepted`/`rejected`), `flags`, and a `previous_proposal_id`
+   link. It is unique per `(organization, upstream, upstream_name, digest)`.
+2. **New columns on `tool_versions`:**
+   - `state` (`proposed`, `approved`, `active`, `deprecated`, `quarantined`,
+     `revoked`);
+   - `description` and `annotations`;
+   - `definition_digest` and `proposal_id`;
+   - approval metadata;
+   - `state_changed_at` and `state_reason`.
+
+   The partial unique index `uq_tool_versions_one_active` allows at most one
+   active version per tool.
+3. **Trigger.** `trg_tool_versions_immutable` from 0004 is replaced by
+   `trg_tool_versions_guard`. Definitions and configuration stay immutable,
+   deletion is still refused, and state changes must follow the lifecycle.
+4. **Backfill.** A tool's current active version (with the tool `active`)
+   becomes `active`; every other version becomes `approved`
+   (`state_reason = 'BACKFILLED_0009'`). These versions have no digest.
+5. **Upstreams and tools.** `upstream_servers.status` gains `revoked`, plus
+   `revoked_at`. `upstream_servers` and `tools` gain `revision`, used for
+   ETags.
+
+Behaviour changes to check after upgrading:
+
+- **Only state `active` executes.** A version inserted directly into the
+  database now defaults to `proposed` and does not run. Onboard through the
+  control-plane API instead (see `docs/control-plane.md`).
+- **Backfilled versions have no digest.** They are not drift-checked. Once an
+  upstream has been discovered, they can no longer be re-activated
+  (`DEFINITION_UNPINNED`). Propose pinned versions from fresh proposals.
+- **Code that wrote `tool_versions` directly must set `state`.**
+  `app.services.tool_versions.activate_tool_version` now delegates to the
+  governance lifecycle.
+
+Downgrade to `0008_invocation_outcomes`:
+- drops the table, the columns and the guard trigger, and restores the 0004
+  immutability trigger;
+- turns `revoked` upstreams into `disabled`.
+
+Tested by:
+- the upgrade → downgrade → upgrade cycle on PostgreSQL 17;
+- `test_database_enforces_the_version_state_machine`.

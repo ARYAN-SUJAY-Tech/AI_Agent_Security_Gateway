@@ -144,7 +144,8 @@ def _tool_to_protocol(tool: Tool, version: ToolVersion) -> MCPTool:
         validate_schema_definition(version.output_schema)
     return MCPTool(
         name=tool.public_name,
-        description=(tool.description or "Approved gateway tool")[:2_000],
+        # The pinned, approved description; never a live upstream string.
+        description=(version.description or tool.description or "Approved gateway tool")[:2_000],
         input_schema=version.input_schema,
         output_schema=version.output_schema,
     )
@@ -168,6 +169,8 @@ def _approved_tools_query(organization_id: uuid.UUID) -> Any:
             Tool.organization_id == organization_id,
             Tool.status == "active",
             UpstreamServer.status == "active",
+            # Only an approved, active, non-quarantined version executes (ADR 0010).
+            ToolVersion.state == "active",
         )
     )
 

@@ -75,6 +75,11 @@ def _normalize_namespace(value: str) -> str | None:
     return "/".join(segments)
 
 
+def normalize_namespace(value: str) -> str | None:
+    """Public alias used by the control plane to validate grant namespaces."""
+    return _normalize_namespace(value)
+
+
 def _scope_matches(scope: dict[str, object], request: AuthorizationRequest) -> bool | None:
     mode = scope.get("mode")
     if mode == "allowlist":

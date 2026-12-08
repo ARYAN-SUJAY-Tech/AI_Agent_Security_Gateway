@@ -64,6 +64,13 @@ class Settings(BaseSettings):
     # Stale "dispatched" invocations are marked outcome-unknown by the reconciler.
     invocation_reconcile_interval_seconds: int = Field(default=60, ge=0, le=3_600)
     invocation_stale_after_seconds: int = Field(default=300, ge=30, le=86_400)
+    # Tool governance (Milestone 7, ADR 0010).
+    # Scheduled upstream drift re-check; 0 disables the in-process scheduler.
+    tool_drift_check_interval_seconds: int = Field(default=3_600, ge=0, le=86_400)
+    # Separation of duties for version approval: the approver must differ from
+    # the administrator who proposed the version.
+    governance_separate_approver: Literal["high_risk", "always", "never"] = "high_risk"
+    tool_discovery_max_tools: int = Field(default=500, ge=1, le=2_000)
 
     request_id_header: str = Field(default="X-Request-ID", min_length=1, max_length=64)
     correlation_id_header: str = Field(default="X-Correlation-ID", min_length=1, max_length=64)
@@ -105,6 +112,10 @@ class Settings(BaseSettings):
                 "Production MCP deployments require explicit allowed hosts and origins"
             )
         self._validate_egress()
+        if self.app_env == "production" and self.governance_separate_approver == "never":
+            raise ValueError(
+                "Production requires separation of duties for at least high-risk tool approvals"
+            )
         return self
 
     def _validate_egress(self) -> None:

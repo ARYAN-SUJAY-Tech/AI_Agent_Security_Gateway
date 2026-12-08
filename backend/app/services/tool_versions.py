@@ -1,21 +1,20 @@
-"""Explicit active tool versions: activation and rollback (WP6.5, ADR 0009).
+"""Compatibility wrapper: version activation now lives in the governance lifecycle.
 
-Published versions are immutable (``trg_tool_versions_immutable``). Changing
-what executes means re-pointing ``tools.active_version_id``; the database
-guarantees the target belongs to the same tool and tenant. Every change is
-audited in the same transaction with the previous and new versions and the
-administrator's reason. The control-plane API arrives in Milestone 7.
+``activate_tool_version`` keeps the Milestone 6 service signature and
+delegates to :func:`app.governance.lifecycle.activate_version`, which enforces
+the version state machine, definition pinning and audit (ADR 0009, ADR 0010).
 """
 
 from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principals import AdminPrincipal
-from app.database.models import AuditEvent, Tool, ToolVersion
+from app.database.models import Tool
+from app.governance.common import GovernanceError
+from app.governance.lifecycle import activate_version
 
 
 class ToolVersionNotFoundError(LookupError):
@@ -33,52 +32,18 @@ async def activate_tool_version(
     reason = reason.strip()
     if not reason or len(reason) > 500:
         raise ValueError("An activation reason of 1-500 characters is required")
-    tool = await session.scalar(
-        select(Tool)
-        .where(Tool.id == tool_id, Tool.organization_id == principal.organization_id)
-        .with_for_update()
-    )
-    version = await session.scalar(
-        select(ToolVersion).where(
-            ToolVersion.id == version_id,
-            ToolVersion.tool_id == tool_id,
-            ToolVersion.organization_id == principal.organization_id,
+    try:
+        tool = await activate_version(
+            session,
+            request=None,
+            principal=principal,
+            tool_id=tool_id,
+            version_id=version_id,
+            reason=reason,
         )
-    )
-    if tool is None or version is None:
-        raise ToolVersionNotFoundError("Tool version not found")
-
-    previous_id = tool.active_version_id
-    previous_number: int | None = None
-    if previous_id is not None:
-        previous_number = await session.scalar(
-            select(ToolVersion.version_number).where(
-                ToolVersion.id == previous_id,
-                ToolVersion.organization_id == principal.organization_id,
-            )
-        )
-    is_rollback = previous_number is not None and version.version_number < previous_number
-
-    tool.active_version_id = version.id
-    session.add(
-        AuditEvent(
-            organization_id=principal.organization_id,
-            actor_type="admin",
-            actor_id=principal.admin_user_id,
-            event_type="tool.version.activated",
-            outcome="success",
-            reason_code="TOOL_VERSION_ROLLBACK" if is_rollback else "TOOL_VERSION_ACTIVATED",
-            tool_id=tool.id,
-            tool_version_id=version.id,
-            correlation_id=uuid.uuid4(),
-            metadata_json={
-                "previous_version_id": str(previous_id) if previous_id else None,
-                "previous_version_number": previous_number,
-                "version_number": version.version_number,
-                "reason": reason,
-                "admin_membership_id": str(principal.membership_id),
-            },
-        )
-    )
+    except GovernanceError as exc:
+        if exc.status_code == 404:
+            raise ToolVersionNotFoundError("Tool version not found") from exc
+        raise
     await session.commit()
     return tool

@@ -802,3 +802,18 @@ Residual risks and limitations are listed in `docs/operations/runbook.md` §7.
 In particular: in-process concurrency only, no upstream secret provider, no
 tamper evidence beyond triggers, and regex backtracking bounded only by
 pattern length.
+
+------------------------------------------------------------------------
+
+## Milestone 7 threat-model notes (control plane and tool governance)
+
+| Threat | Control | Evidence |
+|---|---|---|
+| Tool rug pull (upstream changes an approved tool) | Approval bound to a definition digest; activation requires the latest observed digest; drift quarantines the active version immediately | `test_upstream_drift_quarantines_and_never_activates_without_approval`, `test_stale_deprecated_version_cannot_activate_after_drift`, `test_tool_removed_upstream_is_quarantined` |
+| Prompt injection in tool descriptions | Proposals are untrusted data with review flags; runtime advertises the pinned, approved description only | `test_proposal_review_shows_flags_and_untrusted_definition`, `test_runtime_uses_pinned_description_not_live_upstream_text` |
+| Tool spoofing by name | Collision and look-alike flags (homoglyph skeleton); confusable public names refused | `test_lookalike_public_name_is_refused`, `test_lookalike_names_share_a_skeleton` |
+| Privilege escalation through the control plane | Server-enforced role matrix on every route; separation of duties for high-risk approvals | `test_role_matrix_for_every_route`, `test_separation_of_duties_for_high_risk_tools` |
+| Cross-tenant governance access | Organization-scoped lookups (404) and membership-checked tenant header (403) on every route | `test_cross_tenant_access_is_denied_for_every_route` |
+| Lost updates and racing decisions | ETag/If-Match; conditional state transitions; DB state machine and one-active-version index | `test_optimistic_concurrency_on_upstream_updates`, `test_concurrent_approvals_yield_exactly_one_winner`, `test_database_enforces_the_version_state_machine` |
+| Untrusted annotations used for authorization | Annotations are stored and flagged, never read by authorization | `test_annotations_are_flagged_as_untrusted`; authorization code reads only versioned mappings |
+| Unreviewable governance changes | Every change audited with actor, reason, before/after digest and changed fields | lifecycle and concurrency tests assert audit contents |

@@ -51,6 +51,11 @@ class ControlledUpstream:
         self.structured: dict[str, Any] | None = None
         self.last_arguments: dict[str, Any] | None = None
         self.port = 0
+        # Tool listing served to discovery; tests replace entries to simulate drift.
+        self.tool_definitions: list[Tool] = [
+            Tool(name=name, input_schema={"type": "object"}) for name in ("ok", "read")
+        ]
+        self.page_size = 0
         self.host_headers: list[str] = []
         self.request_headers: list[dict[str, str]] = []
         self._sdk_app = self._build_sdk_app()
@@ -86,8 +91,14 @@ class ControlledUpstream:
 
         async def list_tools(ctx: Any, params: Any) -> ListToolsResult:
             self.list_calls += 1
+            # Paged when page_size is set, to exercise discovery pagination.
+            start = int(params.cursor) if params is not None and params.cursor else 0
+            size = self.page_size or len(self.tool_definitions) or 1
+            page = self.tool_definitions[start : start + size]
+            following = start + size
             return ListToolsResult(
-                tools=[Tool(name=name, input_schema={"type": "object"}) for name in ("ok", "read")]
+                tools=page,
+                next_cursor=str(following) if following < len(self.tool_definitions) else None,
             )
 
         server = Server("controlled-upstream", on_list_tools=list_tools, on_call_tool=call_tool)

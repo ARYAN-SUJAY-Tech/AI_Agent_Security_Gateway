@@ -207,6 +207,7 @@ async def add_tool(
             input_schema=input_schema or INPUT_SCHEMA,
             output_schema=output_schema,
             configuration=AUTHZ_CONFIG,
+            state="active",  # direct seeding; the governance API path is in test_control_plane
         )
         session.add(version)
         await session.flush()
@@ -673,6 +674,7 @@ async def test_rollback_re_points_active_version_and_is_audited(env):
             version_number=2,
             input_schema=v2_schema,
             configuration=AUTHZ_CONFIG,
+            state="approved",
         )
         session.add(v2)
         await session.commit()

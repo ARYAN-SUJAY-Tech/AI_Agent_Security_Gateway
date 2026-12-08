@@ -38,6 +38,20 @@ Authentication does not imply authorization. Protected tool execution must
 pass tenant resolution, argument validation, authorization, and mandatory
 audit persistence before an upstream MCP request is made.
 
+- **Milestone 7 — Control plane and tool governance:** onboarding works
+  through the admin API only.
+  - Upstream server registry with optimistic concurrency, plus discovery that
+    records untrusted proposals pinned by digest.
+  - Review flags for suspicious descriptions and look-alike names.
+  - Digest-bound approval with separation of duties for high-risk tools.
+  - A version lifecycle enforced by a database trigger: proposed → approved →
+    active → deprecated/quarantined → revoked.
+  - Drift quarantine, on demand and scheduled.
+  - JSON-Pointer resource extraction, dry-run and grant APIs.
+
+  See [`docs/control-plane.md`](docs/control-plane.md) and
+  [ADR 0010](docs/adr/0010-control-plane-and-tool-definition-integrity.md).
+
 ## Requirements
 
 - Python 3.12

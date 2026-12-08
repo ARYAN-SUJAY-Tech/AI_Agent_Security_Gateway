@@ -44,6 +44,7 @@ from mcp.types import (
     CallToolResult,
     Implementation,
     InputRequiredResult,
+    PaginatedRequestParams,
 )
 from mcp.types import Tool as MCPTool
 from pydantic import TypeAdapter
@@ -512,18 +513,47 @@ async def call_upstream_tool(
     return result
 
 
-async def discover_upstream_tools(endpoint: str, settings: Settings) -> list[MCPTool]:
-    """Return upstream tool definitions as untrusted admin-review proposals.
+@dataclass(frozen=True, slots=True)
+class DiscoveryListing:
+    tools: list[MCPTool]
+    complete: bool  # False if the listing was cut at the configured maximum
 
-    Nothing is written to the approved registry or activated here.
+
+async def discover_upstream_tools(endpoint: str, settings: Settings) -> DiscoveryListing:
+    """Return upstream tool definitions as untrusted proposals.
+
+    Follows ``nextCursor`` until the listing ends or
+    ``TOOL_DISCOVERY_MAX_TOOLS`` is reached, under one total deadline and the
+    same egress and response limits as tool calls. Nothing is written to the
+    approved registry or activated here.
     """
     target = await DestinationPolicy(settings).prepare(endpoint)
     trace = InvocationTrace()
     timeout = settings.mcp_max_timeout_seconds
+    maximum = settings.tool_discovery_max_tools
+    tools: list[MCPTool] = []
+    complete = True
     try:
         async with asyncio.timeout(timeout):
             async with _connected_client(target, settings, trace, timeout_seconds=timeout) as c:
-                listing = await c.session.list_tools()
+                cursor: str | None = None
+                seen_cursors: set[str] = set()
+                while True:
+                    listing = await c.session.list_tools(
+                        params=PaginatedRequestParams(cursor=cursor) if cursor else None
+                    )
+                    tools.extend(listing.tools)
+                    cursor = listing.next_cursor
+                    if len(tools) >= maximum:
+                        complete = cursor is None and len(tools) == maximum
+                        tools = tools[:maximum]
+                        break
+                    if not cursor:
+                        break
+                    if cursor in seen_cursors:  # a looping upstream is cut off
+                        complete = False
+                        break
+                    seen_cursors.add(cursor)
     except Exception as exc:
         raise UpstreamCallError("failed", trace.violation or "DISCOVERY_FAILED") from exc
-    return list(listing.tools)
+    return DiscoveryListing(tools=tools, complete=complete)

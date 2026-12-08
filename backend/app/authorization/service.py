@@ -90,25 +90,12 @@ async def authorize_tool_operation(
         )
     )
     if identity_is_active is None:
-        denied_request = AuthorizationRequest(
-            organization_id=principal.organization_id,
-            agent_id=principal.agent_id,
-            permission_code="",
-            resource_type="",
-            resource_id=resource_id,
-            resource_namespace=resource_namespace,
-        )
-        denied_result = evaluate_authorization(
-            denied_request,
-            role_effects=[],
-            scoped_grants=[],
-            policies=[],
-            evaluated_at=now,
-        )
         return await _audit_result(
             session,
             principal=principal,
-            result=denied_result,
+            result=_deny(
+                principal.organization_id, principal.agent_id, now, resource_id, resource_namespace
+            ),
             correlation_id=correlation,
             request_id=request_id,
             resource_id=resource_id,
@@ -116,82 +103,114 @@ async def authorize_tool_operation(
             reason_override="PRINCIPAL_INACTIVE_OR_CREDENTIAL_INVALID",
         )
 
-    tool_result = await session.execute(
-        select(Tool, UpstreamServer)
-        .join(
+    evaluation = await evaluate_tool_operation(
+        session,
+        organization_id=principal.organization_id,
+        agent_id=principal.agent_id,
+        tool_id=tool_id,
+        operation=operation,
+        resource_id=resource_id,
+        resource_namespace=resource_namespace,
+        now=now,
+    )
+    return await _audit_result(
+        session,
+        principal=principal,
+        result=evaluation.result,
+        correlation_id=correlation,
+        request_id=request_id,
+        tool_id=evaluation.audit_tool_id,
+        resource_id=resource_id,
+        resource_namespace=resource_namespace,
+        reason_override=evaluation.reason_override,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ToolOperationEvaluation:
+    result: AuthorizationResult
+    reason_override: str | None
+    audit_tool_id: uuid.UUID | None
+
+    @property
+    def reason_code(self) -> str:
+        return self.reason_override or self.result.decision.reason_code
+
+
+def _deny(
+    organization_id: uuid.UUID,
+    agent_id: uuid.UUID,
+    now: datetime,
+    resource_id: str | None,
+    resource_namespace: str | None,
+    resource_type: str = "",
+) -> AuthorizationResult:
+    return evaluate_authorization(
+        AuthorizationRequest(
+            organization_id=organization_id,
+            agent_id=agent_id,
+            permission_code="",
+            resource_type=resource_type,
+            resource_id=resource_id,
+            resource_namespace=resource_namespace,
+        ),
+        role_effects=[],
+        scoped_grants=[],
+        policies=[],
+        evaluated_at=now,
+    )
+
+
+async def evaluate_tool_operation(
+    session: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    agent_id: uuid.UUID,
+    tool_id: uuid.UUID,
+    operation: str,
+    resource_id: str | None = None,
+    resource_namespace: str | None = None,
+    now: datetime | None = None,
+    require_active_tool: bool = True,
+) -> ToolOperationEvaluation:
+    """Evaluate a decision without writing audit or checking credentials.
+
+    Used by ``authorize_tool_operation`` (after the credential check, with
+    audit) and by the control-plane dry-run (which audits as the admin).
+    ``require_active_tool=False`` lets a dry-run evaluate a tool that is not
+    yet active; the runtime path always requires an active tool and upstream.
+    """
+    now = now or datetime.now(UTC)
+    tool_query = select(Tool.id).where(Tool.id == tool_id, Tool.organization_id == organization_id)
+    if require_active_tool:
+        tool_query = tool_query.join(
             UpstreamServer,
             (UpstreamServer.id == Tool.upstream_server_id)
             & (UpstreamServer.organization_id == Tool.organization_id),
-        )
-        .where(
-            Tool.id == tool_id,
-            Tool.organization_id == principal.organization_id,
-            Tool.status == "active",
-            UpstreamServer.status == "active",
-        )
-    )
-    tool_row = tool_result.one_or_none()
-    if tool_row is None:
-        request = AuthorizationRequest(
-            organization_id=principal.organization_id,
-            agent_id=principal.agent_id,
-            permission_code="",
-            resource_type="",
-            resource_id=resource_id,
-            resource_namespace=resource_namespace,
-        )
-        decision = evaluate_authorization(
-            request,
-            role_effects=[],
-            scoped_grants=[],
-            policies=[],
-            evaluated_at=now,
-        )
-        return await _audit_result(
-            session,
-            principal=principal,
-            result=decision,
-            correlation_id=correlation,
-            request_id=request_id,
-            resource_id=resource_id,
-            resource_namespace=resource_namespace,
-            reason_override="TOOL_NOT_AVAILABLE",
+        ).where(Tool.status == "active", UpstreamServer.status == "active")
+    if await session.scalar(tool_query) is None:
+        return ToolOperationEvaluation(
+            _deny(organization_id, agent_id, now, resource_id, resource_namespace),
+            "TOOL_NOT_AVAILABLE",
+            None,
         )
 
-    requirement_result = await session.scalars(
-        select(ToolPermissionRequirement).where(
-            ToolPermissionRequirement.organization_id == principal.organization_id,
-            ToolPermissionRequirement.tool_id == tool_id,
-            ToolPermissionRequirement.operation == operation,
-        )
+    requirements = list(
+        (
+            await session.scalars(
+                select(ToolPermissionRequirement).where(
+                    ToolPermissionRequirement.organization_id == organization_id,
+                    ToolPermissionRequirement.tool_id == tool_id,
+                    ToolPermissionRequirement.operation == operation,
+                )
+            )
+        ).all()
     )
-    requirements = list(requirement_result.all())
     if len(requirements) != 1:
-        request = AuthorizationRequest(
-            organization_id=principal.organization_id,
-            agent_id=principal.agent_id,
-            permission_code="",
-            resource_type="",
-            resource_id=resource_id,
-            resource_namespace=resource_namespace,
-        )
-        decision = evaluate_authorization(
-            request,
-            role_effects=[],
-            scoped_grants=[],
-            policies=[],
-            evaluated_at=now,
-        )
-        return await _audit_result(
-            session,
-            principal=principal,
-            result=decision,
-            correlation_id=correlation,
-            request_id=request_id,
-            tool_id=tool_id,
-            resource_id=resource_id,
-            resource_namespace=resource_namespace,
-            reason_override="TOOL_PERMISSION_MAPPING_MISSING_OR_AMBIGUOUS",
+        return ToolOperationEvaluation(
+            _deny(organization_id, agent_id, now, resource_id, resource_namespace),
+            "TOOL_PERMISSION_MAPPING_MISSING_OR_AMBIGUOUS",
+            tool_id,
         )
 
     requirement = requirements[0]
@@ -199,36 +218,22 @@ async def authorize_tool_operation(
         select(Permission).where(Permission.id == requirement.permission_id)
     )
     if permission is None:
-        request = AuthorizationRequest(
-            organization_id=principal.organization_id,
-            agent_id=principal.agent_id,
-            permission_code="",
-            resource_type=requirement.resource_type,
-            resource_id=resource_id,
-            resource_namespace=resource_namespace,
-        )
-        decision = evaluate_authorization(
-            request,
-            role_effects=[],
-            scoped_grants=[],
-            policies=[],
-            evaluated_at=now,
-        )
-        return await _audit_result(
-            session,
-            principal=principal,
-            result=decision,
-            correlation_id=correlation,
-            request_id=request_id,
-            tool_id=tool_id,
-            resource_id=resource_id,
-            resource_namespace=resource_namespace,
-            reason_override="PERMISSION_CONFIGURATION_INVALID",
+        return ToolOperationEvaluation(
+            _deny(
+                organization_id,
+                agent_id,
+                now,
+                resource_id,
+                resource_namespace,
+                requirement.resource_type,
+            ),
+            "PERMISSION_CONFIGURATION_INVALID",
+            tool_id,
         )
 
     request = AuthorizationRequest(
-        organization_id=principal.organization_id,
-        agent_id=principal.agent_id,
+        organization_id=organization_id,
+        agent_id=agent_id,
         permission_code=permission.code,
         resource_type=requirement.resource_type,
         resource_id=resource_id,
@@ -243,8 +248,8 @@ async def authorize_tool_operation(
             & (AgentRoleAssignment.organization_id == RolePermission.organization_id),
         )
         .where(
-            AgentRoleAssignment.organization_id == principal.organization_id,
-            AgentRoleAssignment.agent_id == principal.agent_id,
+            AgentRoleAssignment.organization_id == organization_id,
+            AgentRoleAssignment.agent_id == agent_id,
             (AgentRoleAssignment.expires_at.is_(None)) | (AgentRoleAssignment.expires_at > now),
             RolePermission.permission_id == permission.id,
         )
@@ -253,8 +258,8 @@ async def authorize_tool_operation(
 
     grant_rows = await session.scalars(
         select(AgentPermissionGrant).where(
-            AgentPermissionGrant.organization_id == principal.organization_id,
-            AgentPermissionGrant.agent_id == principal.agent_id,
+            AgentPermissionGrant.organization_id == organization_id,
+            AgentPermissionGrant.agent_id == agent_id,
             AgentPermissionGrant.permission_id == permission.id,
             AgentPermissionGrant.resource_type == requirement.resource_type,
             (AgentPermissionGrant.expires_at.is_(None)) | (AgentPermissionGrant.expires_at > now),
@@ -272,7 +277,7 @@ async def authorize_tool_operation(
 
     policy_rows = await session.scalars(
         select(Policy).where(
-            Policy.organization_id == principal.organization_id,
+            Policy.organization_id == organization_id,
             Policy.status == "active",
         )
     )
@@ -294,16 +299,7 @@ async def authorize_tool_operation(
         policies=policies,
         evaluated_at=now,
     )
-    return await _audit_result(
-        session,
-        principal=principal,
-        result=decision,
-        correlation_id=correlation,
-        request_id=request_id,
-        tool_id=tool_id,
-        resource_id=resource_id,
-        resource_namespace=resource_namespace,
-    )
+    return ToolOperationEvaluation(decision, None, tool_id)
 
 
 async def _audit_result(

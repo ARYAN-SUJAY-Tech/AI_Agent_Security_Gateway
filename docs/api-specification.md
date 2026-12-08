@@ -603,6 +603,14 @@ with a valid resource scope.
 
 ### 6.4 Upstream MCP server management
 
+> **Implementation status (Milestone 7).** Implemented as described in
+> `docs/control-plane.md` and ADR 0010, with these differences:
+> - every mutating call requires a `reason`;
+> - updates and state changes require `If-Match`;
+> - lifecycle actions are `/enable`, `/disable` and a terminal `/revoke`;
+> - credential references cannot be set until Milestone 8;
+> - the `/test` connection endpoint is not implemented.
+
   ------------------------------------------------------------------------------------------------------------------
   Method            Path                                                    Purpose           Role
   ----------------- ------------------------------------------------------- ----------------- ----------------------
@@ -659,6 +667,12 @@ Tool discovery returns proposals only. It must not automatically enable
 tools.
 
 ### 6.5 Tool approval and management
+
+> **Implementation status (Milestone 7).** Tool approval is a versioned
+> lifecycle (`POST /tools`, then `POST /tools/{id}/versions`, `…/approve`,
+> `…/activate` and `…/revoke`) bound to the digest of a discovered proposal,
+> rather than a single `POST`/`PATCH`. Proposals can be read by every role so
+> that approvers can review them. See ADR 0010 and `docs/control-plane.md`.
 
   ------------------------------------------------------------------------------------------
   Method            Path                                Purpose            Role

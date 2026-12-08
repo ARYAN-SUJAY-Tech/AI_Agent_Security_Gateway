@@ -12,6 +12,7 @@ The Phase 1 design contract is maintained in these documents:
 - [Configuration reference](configuration.md)
 - [Migration notes](migrations.md)
 - [Operator runbook: MCP data plane](operations/runbook.md)
+- [Control plane: onboarding tools through the API](control-plane.md)
 - [Milestone 6 review and release evidence](m6-review.md)
 
 Architecture decisions are recorded under [`adr/`](adr/). If an implementation
@@ -23,3 +24,6 @@ Milestone 4 request authentication and tenant-scoping rationale: [ADR 0004](adr/
 Milestone 6 hardening decisions: [ADR 0007 egress enforcement](adr/0007-egress-enforcement.md),
 [ADR 0008 invocation outcome model](adr/0008-invocation-outcome-model.md),
 [ADR 0009 active tool versions and discovery](adr/0009-active-tool-versions-and-discovery.md).
+
+Milestone 7 control plane and tool definition integrity:
+[ADR 0010](adr/0010-control-plane-and-tool-definition-integrity.md).

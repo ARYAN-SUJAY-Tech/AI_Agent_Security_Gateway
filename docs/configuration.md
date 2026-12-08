@@ -62,6 +62,14 @@ of truth is `backend/app/core/config.py`.
 | `INVOCATION_RECONCILE_INTERVAL_SECONDS` | `60` | How often stale dispatches are reconciled. `0` disables the in-process loop; then run a reconciler elsewhere. |
 | `INVOCATION_STALE_AFTER_SECONDS` | `300` | A `tool.dispatch` with no terminal event after this long is marked `unknown`. Must exceed `MCP_MAX_TIMEOUT_SECONDS`. |
 
+## Tool governance (ADR 0010)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `TOOL_DRIFT_CHECK_INTERVAL_SECONDS` | `3600` | Scheduled re-discovery of every active upstream, to detect definition drift. `0` disables the in-process scheduler; on-demand `discover-tools` still works. A PostgreSQL advisory lock lets only one replica run it at a time. |
+| `GOVERNANCE_SEPARATE_APPROVER` | `high_risk` | `high_risk`: for `high` and `critical` tools, the approver must differ from the proposer. `always`: for all tools. `never`: off, and refused in production. |
+| `TOOL_DISCOVERY_MAX_TOOLS` | `500` | Upper bound on tools read per discovery, across pages. A listing cut at this bound is marked incomplete, and missing tools are not quarantined. |
+
 ## Compose-only variables
 
 | Variable | Used by | Notes |

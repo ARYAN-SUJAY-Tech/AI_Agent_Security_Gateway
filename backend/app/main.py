@@ -8,7 +8,10 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.health import router as health_router
+from app.api.v1.grants import router as grants_router
 from app.api.v1.identity import router as identity_router
+from app.api.v1.tools import router as tools_router
+from app.api.v1.upstreams import router as upstreams_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.database.session import create_database_resources
@@ -35,6 +38,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_middleware(RequestContextMiddleware, settings=resolved_settings)
     application.include_router(health_router)
     application.include_router(identity_router)
+    application.include_router(upstreams_router)
+    application.include_router(tools_router)
+    application.include_router(grants_router)
 
     mcp_server = None
     if importlib.util.find_spec("mcp") is None:
@@ -105,6 +111,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
                 name="asg-invocation-reconciler",
             )
+        drift_scheduler: asyncio.Task[None] | None = None
+        if (
+            mcp_server is not None
+            and session_factory is not None
+            and resolved_settings.tool_drift_check_interval_seconds > 0
+        ):
+            from app.governance.discovery import run_drift_scheduler
+
+            drift_scheduler = asyncio.create_task(
+                run_drift_scheduler(session_factory, resolved_settings),
+                name="asg-tool-drift-scheduler",
+            )
         try:
             if mcp_server is None:
                 yield
@@ -113,10 +131,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     await stack.enter_async_context(mcp_server.session_manager.run())
                     yield
         finally:
-            if reconciler is not None:
-                reconciler.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await reconciler
+            for task in (reconciler, drift_scheduler):
+                if task is not None:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
             await engine.dispose()
 
     application.router.lifespan_context = lifespan

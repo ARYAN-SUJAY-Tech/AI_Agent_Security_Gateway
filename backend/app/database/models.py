@@ -351,7 +351,9 @@ class UpstreamServer(Base):
         CheckConstraint(
             "transport IN ('streamable_http', 'stdio')", name="ck_upstream_servers_transport"
         ),
-        CheckConstraint("status IN ('active', 'disabled')", name="ck_upstream_servers_status"),
+        CheckConstraint(
+            "status IN ('active', 'disabled', 'revoked')", name="ck_upstream_servers_status"
+        ),
         CheckConstraint(
             "(transport = 'streamable_http' AND endpoint_url IS NOT NULL AND command_reference IS NULL) "
             "OR (transport = 'stdio' AND command_reference IS NOT NULL AND endpoint_url IS NULL)",
@@ -383,6 +385,9 @@ class UpstreamServer(Base):
     configuration: Mapped[dict[str, Any]] = mapped_column(
         JSON_DOCUMENT, nullable=False, server_default=text("'{}'::jsonb")
     )
+    # Optimistic concurrency for control-plane updates (ETag / If-Match).
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -437,14 +442,115 @@ class Tool(Base):
     # The single explicit active version (ADR 0009). Execution and discovery
     # use only this version's schemas and configuration.
     active_version_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
+
+
+TOOL_VERSION_STATES = ("proposed", "approved", "active", "deprecated", "quarantined", "revoked")
+
+
+class ToolProposal(Base):
+    """An untrusted upstream tool definition observed by discovery (ADR 0010)."""
+
+    __tablename__ = "tool_proposals"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'rejected')", name="ck_tool_proposals_status"
+        ),
+        CheckConstraint("definition_digest ~ '^[0-9a-f]{64}$'", name="ck_tool_proposals_digest"),
+        UniqueConstraint("id", "organization_id", name="uq_tool_proposals_id_org"),
+        UniqueConstraint(
+            "organization_id",
+            "upstream_server_id",
+            "upstream_name",
+            "definition_digest",
+            name="uq_tool_proposals_definition",
+        ),
+        ForeignKeyConstraint(
+            ["upstream_server_id", "organization_id"],
+            ["upstream_servers.id", "upstream_servers.organization_id"],
+            name="fk_tool_proposals_upstream_org",
+        ),
+        ForeignKeyConstraint(
+            ["previous_proposal_id", "organization_id"],
+            ["tool_proposals.id", "tool_proposals.organization_id"],
+            name="fk_tool_proposals_previous_org",
+        ),
+        ForeignKeyConstraint(
+            ["discovered_by_admin_membership_id", "organization_id"],
+            ["admin_memberships.id", "admin_memberships.organization_id"],
+            name="fk_tool_proposals_discoverer_org",
+        ),
+        ForeignKeyConstraint(
+            ["decided_by_admin_membership_id", "organization_id"],
+            ["admin_memberships.id", "admin_memberships.organization_id"],
+            name="fk_tool_proposals_decider_org",
+        ),
+        Index(
+            "ix_tool_proposals_latest",
+            "organization_id",
+            "upstream_server_id",
+            "upstream_name",
+            text("last_seen_at DESC"),
+        ),
+        Index("ix_tool_proposals_status", "organization_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    upstream_server_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    upstream_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    definition: Mapped[dict[str, Any]] = mapped_column(JSON_DOCUMENT, nullable=False)
+    definition_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'pending'")
+    )
+    flags: Mapped[list[Any]] = mapped_column(
+        JSON_DOCUMENT, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    previous_proposal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    discovered_by_admin_membership_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    decided_by_admin_membership_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class ToolVersion(Base):
     __tablename__ = "tool_versions"
     __table_args__ = (
         CheckConstraint("version_number > 0", name="ck_tool_versions_version_number"),
+        CheckConstraint(
+            "state IN ('proposed', 'approved', 'active', 'deprecated', 'quarantined', 'revoked')",
+            name="ck_tool_versions_state",
+        ),
+        CheckConstraint(
+            "definition_digest IS NULL OR definition_digest ~ '^[0-9a-f]{64}$'",
+            name="ck_tool_versions_digest",
+        ),
+        ForeignKeyConstraint(
+            ["proposal_id", "organization_id"],
+            ["tool_proposals.id", "tool_proposals.organization_id"],
+            name="fk_tool_versions_proposal_org",
+        ),
+        ForeignKeyConstraint(
+            ["approved_by_admin_membership_id", "organization_id"],
+            ["admin_memberships.id", "admin_memberships.organization_id"],
+            name="fk_tool_versions_approver_org",
+        ),
+        Index(
+            "uq_tool_versions_one_active",
+            "organization_id",
+            "tool_id",
+            unique=True,
+            postgresql_where=text("state = 'active'"),
+        ),
         ForeignKeyConstraint(
             ["tool_id", "organization_id"],
             ["tools.id", "tools.organization_id"],
@@ -474,6 +580,19 @@ class ToolVersion(Base):
     change_summary: Mapped[str | None] = mapped_column(Text)
     created_by_admin_membership_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
     created_at: Mapped[datetime] = created_at_column()
+    # Lifecycle (mutable only along allowed transitions; DB trigger enforced).
+    state: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'proposed'")
+    )
+    # Pinned upstream definition (immutable).
+    description: Mapped[str | None] = mapped_column(Text)
+    annotations: Mapped[dict[str, Any] | None] = mapped_column(JSON_DOCUMENT)
+    definition_digest: Mapped[str | None] = mapped_column(String(64))
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    approved_by_admin_membership_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    state_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    state_reason: Mapped[str | None] = mapped_column(String(100))
 
 
 class ToolPermissionRequirement(Base):

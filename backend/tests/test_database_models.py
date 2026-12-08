@@ -21,6 +21,7 @@ def test_phase_one_schema_registers_all_required_tables() -> None:
         "upstream_servers",
         "tools",
         "tool_versions",
+        "tool_proposals",
         "tool_permission_requirements",
         "policies",
         "audit_events",
