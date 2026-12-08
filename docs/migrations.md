@@ -11,6 +11,7 @@ release.
 | `0007_credential_rotation` | 3 | Bounded credential overlap (`revokes_at`) |
 | `0008_invocation_outcomes` | 6 | Invocation outcome states, explicit active tool versions |
 | `0009_tool_governance` | 7 | Tool proposals, version lifecycle with state-machine trigger, upstream revocation, revisions |
+| `0010_upstream_credentials` | 8 | Upstream credential bindings (references only), immutable except revocation |
 
 ## 0008_invocation_outcomes (Milestone 6)
 
@@ -117,3 +118,22 @@ Downgrade to `0008_invocation_outcomes`:
 Tested by:
 - the upgrade → downgrade → upgrade cycle on PostgreSQL 17;
 - `test_database_enforces_the_version_state_machine`.
+
+## 0010_upstream_credentials (Milestone 8)
+
+What it changes:
+- **New table `upstream_credentials`.** It holds the `kind`
+  (`bearer`/`header`/`oauth2_client_credentials`), the `secret_ref`, the
+  OAuth client settings, the bound `destination`, the `status`
+  (`active`/`revoked`), `rotated_from_id`, the creator, and revocation
+  fields.
+- **One active binding per upstream** (`uq_upstream_credentials_one_active`).
+- **Trigger `trg_upstream_credentials_guard`.** Bindings cannot be deleted,
+  every field except the revocation fields is immutable, and a revoked
+  binding cannot be reactivated.
+
+There is no data backfill. Values in the legacy
+`upstream_servers.credential_secret_ref` column are still ignored, and those
+upstreams still fail closed; bind credentials through the API instead.
+
+Downgrade to `0009_tool_governance` drops the table and the trigger.

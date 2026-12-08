@@ -27,3 +27,5 @@ Milestone 6 hardening decisions: [ADR 0007 egress enforcement](adr/0007-egress-e
 
 Milestone 7 control plane and tool definition integrity:
 [ADR 0010](adr/0010-control-plane-and-tool-definition-integrity.md).
+Milestone 8 upstream secrets and production connectivity:
+[ADR 0011](adr/0011-upstream-secrets-and-production-connectivity.md).

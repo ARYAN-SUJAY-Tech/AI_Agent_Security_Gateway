@@ -313,6 +313,7 @@ class _FakeStore:
         self.row = row
         self.committed: list[Any] = []
         self.fail_event_types: set[str] = set()
+        self.credential: Any = None
 
 
 class _FakeSession:
@@ -328,6 +329,10 @@ class _FakeSession:
 
     async def execute(self, statement: Any) -> _FakeResult:
         return _FakeResult(self._store.row)
+
+    async def scalar(self, statement: Any) -> Any:
+        # The only scalar lookup in the pipeline is the upstream credential (M8).
+        return self._store.credential
 
     def add(self, entity: Any) -> None:
         self._pending.append(entity)
@@ -366,7 +371,10 @@ def gateway_harness(monkeypatch):
         timeout_ms=5_000,
     )
     upstream_row = SimpleNamespace(
-        endpoint_url="https://tools.example.com/mcp", credential_secret_ref=None
+        id=uuid.uuid4(),
+        organization_id=uuid.uuid4(),
+        endpoint_url="https://tools.example.com/mcp",
+        credential_secret_ref=None,
     )
     store = _FakeStore((tool, version, upstream_row))
     harness = SimpleNamespace(
@@ -417,6 +425,8 @@ def gateway_harness(monkeypatch):
         app_env="test",
         upstream_allowed_destinations=["https://tools.example.com"],
         mcp_max_concurrent_calls=2,
+        # The circuit breaker (M8) has its own tests; keep it out of these.
+        upstream_circuit_failure_threshold=100,
     )
 
     def factory() -> _FakeSession:
@@ -653,3 +663,31 @@ async def test_proxy_mode_routes_through_egress_proxy_without_local_dns(upstream
         t.startswith(f"http://{hostname}:{upstream.port}/") for t in proxy.targets
     )
     assert upstream.calls == 1
+
+
+async def test_circuit_breaker_fails_fast_after_transport_failures(gateway_harness):
+    """M8 (WP8.2): repeated transport failures open the upstream's circuit."""
+    from app.mcp_gateway.circuit import CircuitBreaker
+
+    gateway_harness.gateway._circuits = CircuitBreaker(threshold=2, reset_seconds=60)
+    gateway_harness.upstream_mode = "refused"
+    for _ in range(2):
+        await _invoke(gateway_harness)
+    assert gateway_harness.upstream_calls == 2
+    gateway_harness.upstream_mode = "ok"
+    result = await _invoke(gateway_harness)
+    assert gateway_harness.upstream_calls == 2  # failed fast, never dispatched
+    assert gateway_server.MSG_NOT_DISPATCHED in _text(result)
+    executions = _events(gateway_harness, "tool.execution")
+    assert executions[-1].reason_code == "UPSTREAM_CIRCUIT_OPEN"
+    assert gateway_harness.gateway._concurrency._value == 2
+
+
+async def test_upstream_tool_errors_do_not_open_the_circuit(gateway_harness):
+    from app.mcp_gateway.circuit import CircuitBreaker
+
+    gateway_harness.gateway._circuits = CircuitBreaker(threshold=1, reset_seconds=60)
+    gateway_harness.upstream_mode = "ok"
+    for _ in range(3):
+        assert (await _invoke(gateway_harness)).is_error is False
+    assert gateway_harness.upstream_calls == 3

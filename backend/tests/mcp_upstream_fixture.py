@@ -56,6 +56,9 @@ class ControlledUpstream:
             Tool(name=name, input_schema={"type": "object"}) for name in ("ok", "read")
         ]
         self.page_size = 0
+        # When set, every request must carry exactly this Authorization value (M8).
+        self.required_authorization: str | None = None
+        self.unauthorized = 0
         self.host_headers: list[str] = []
         self.request_headers: list[dict[str, str]] = []
         self._sdk_app = self._build_sdk_app()
@@ -120,6 +123,24 @@ class ControlledUpstream:
             }
             self.request_headers.append(headers)
             self.host_headers.append(headers.get("host", ""))
+            if (
+                self.required_authorization is not None
+                and headers.get("authorization") != self.required_authorization
+            ):
+                self.unauthorized += 1
+                body = b'{"error":"unauthorized"}'
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 401,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"www-authenticate", b"Bearer"),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
             if self.mode in RAW_MODES:
                 body = b""
                 while True:

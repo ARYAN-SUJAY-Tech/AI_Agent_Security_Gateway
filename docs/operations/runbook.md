@@ -118,10 +118,49 @@ removed an approved tool, and the active version stopped executing at once.
 upstream. Unreachable is not drift, so nothing is quarantined, but drift
 cannot be detected either until the upstream answers again.
 
+## 6a. Upstream credentials (Milestone 8)
+
+**Set up Vault.** Use KV v2. Give the gateway a policy that only allows
+`read` on `<mount>/data/<SECRET_PATH_PREFIX>/*`. Run Vault Agent or another
+token sink that writes to `VAULT_TOKEN_FILE`. Set `SECRET_PROVIDER=vault`.
+
+**Bind a credential.** For each upstream:
+1. Write the secret to `<prefix>/<organization_id>/<name>`.
+2. Call `PUT /api/v1/upstream-servers/{id}/credential` with `If-Match`, for
+   example
+   `{"kind": "bearer", "secret_ref": "vault:asg/<org>/<name>#token", "reason": …}`.
+   The secret is checked before the binding is saved.
+
+**Rotate.**
+- In place: write a new version in Vault. It takes effect within
+  `SECRET_CACHE_TTL_SECONDS`.
+- Immediately: bind a new reference (`PUT` again). The old binding is revoked
+  in the same transaction.
+
+**Revoke.** Call `DELETE …/credential` with a reason. The next call no longer
+sends the secret.
+
+**Alerts and states:**
+- `asg.alert.upstream_credential_unavailable` means a call was refused before
+  dispatch. Its `reason_code` is one of `SECRET_PROVIDER_UNAVAILABLE`,
+  `SECRET_NOT_FOUND`, `SECRET_ACCESS_DENIED`, `UPSTREAM_TOKEN_REJECTED`,
+  `TOKEN_ENDPOINT_NOT_ALLOWED` or `CREDENTIAL_DESTINATION_MISMATCH`.
+- `/health/ready` returning `degraded` with `secret_provider: unavailable`
+  means Vault is unreachable. Credentialed calls fail closed; others continue.
+- `UPSTREAM_CIRCUIT_OPEN` in execution events means the upstream failed
+  repeatedly at the transport level. Calls fail fast and are retried
+  automatically after `UPSTREAM_CIRCUIT_RESET_SECONDS`.
+
+**Shutdown.** The container drains in-flight calls for up to 30 s on SIGTERM.
+Give orchestrators a grace period of at least 40 s.
+
 ## 7. Known limitations (Milestone 6)
 
-- No secret-provider adapter yet (M8). Upstreams with `credential_secret_ref`
-  fail closed with `SECRET_PROVIDER_UNAVAILABLE`.
+- Vault KV v2 is the only production secret provider; cloud secret managers
+  are future adapters. Secret and token caches, and circuit-breaker state, are
+  per process.
+- Each call opens its own connection (no pooling), which favours isolation
+  over throughput until M10.
 - Administrator accounts and memberships are still provisioned out-of-band
   (`app.cli.bootstrap_organization`); there is no membership API yet.
 - Versions created before 0009 have no definition digest. They are not

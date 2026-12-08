@@ -102,6 +102,9 @@ class MockUpstream:
     def __init__(self) -> None:
         self.calls = 0
         self.drifted = False
+        self.required_token: str | None = None
+        self.authorized_requests = 0
+        self.rejected_requests = 0
         server = Server("dev-mock-upstream", on_list_tools=self._list, on_call_tool=self._call)
         self.mcp = server.streamable_http_app(
             streamable_http_path="/mcp",
@@ -139,13 +142,32 @@ class MockUpstream:
             action = scope["path"].removeprefix("/_control/")
             if action == "drift":
                 self.drifted = True
+            elif action == "require-auth":
+                body = await Request(scope, receive).json()
+                self.required_token = str(body["token"])
             elif action == "reset":
-                self.drifted, self.calls = False, 0
+                self.drifted, self.calls, self.required_token = False, 0, None
+                self.authorized_requests = self.rejected_requests = 0
             elif action != "stats":
                 await JSONResponse({"error": "unknown"}, status_code=404)(scope, receive, send)
                 return
-            await JSONResponse({"calls": self.calls, "drifted": self.drifted})(scope, receive, send)
+            await JSONResponse(
+                {
+                    "calls": self.calls,
+                    "drifted": self.drifted,
+                    "auth_required": self.required_token is not None,
+                    "authorized_requests": self.authorized_requests,
+                    "rejected_requests": self.rejected_requests,
+                }
+            )(scope, receive, send)
             return
+        if scope["type"] == "http" and self.required_token is not None:
+            headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
+            if headers.get("authorization") != f"Bearer {self.required_token}":
+                self.rejected_requests += 1
+                await JSONResponse({"error": "unauthorized"}, status_code=401)(scope, receive, send)
+                return
+            self.authorized_requests += 1
         await self.mcp(scope, receive, send)
 
 
@@ -166,6 +188,8 @@ def gateway_app() -> Any:
         upstream_allowed_destinations=[_common.UPSTREAM],
         upstream_allow_private_networks=True,  # local/test-only exception
         tool_drift_check_interval_seconds=0,  # drift checks on demand, for a predictable demo
+        secret_provider="development",  # local JSON file; refused outside local/test
+        development_secrets_file=str(_common.SECRETS_FILE),
     )
     return create_app(settings)
 
@@ -187,6 +211,9 @@ def migrate() -> None:
 async def main() -> None:
     _common.database_url()
     migrate()
+    if not _common.SECRETS_FILE.exists():
+        _common.SECRETS_FILE.write_text("{}", encoding="utf-8")
+    os.chmod(_common.SECRETS_FILE, 0o600)
     issuer = DevIssuer()
     upstream = MockUpstream()
     organization_id, subjects = await _common.bootstrap_organization("Local Dev Organization")

@@ -112,6 +112,10 @@ compose.override.yaml
 
 .python-version.local
 
+# Local AI assistant working notes (kept out of the repository on purpose)
+CLAUDE.md
+CLAUDE.local.md
+
 # ============================================================
 # Documents and generated reports
 # ============================================================

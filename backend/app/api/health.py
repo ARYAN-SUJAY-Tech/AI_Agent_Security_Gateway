@@ -31,4 +31,17 @@ async def readiness(request: Request, response: Response) -> dict[str, Any]:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "not_ready", "dependencies": {"database": "unavailable"}}
 
-    return {"status": "ready", "dependencies": {"database": "available"}}
+    dependencies = {"database": "available"}
+    resolver = getattr(request.app.state, "credential_resolver", None)
+    if resolver is not None and resolver.provider_name != "none":
+        # A secret-provider outage fails credentialed upstream calls closed;
+        # other tools keep working, so the instance stays in rotation.
+        try:
+            healthy = await resolver.healthy()
+        except Exception:
+            healthy = False
+        dependencies["secret_provider"] = "available" if healthy else "unavailable"
+        if not healthy:
+            logger.warning("Readiness dependency degraded", extra={"dependency": "secret_provider"})
+            return {"status": "degraded", "dependencies": dependencies}
+    return {"status": "ready", "dependencies": dependencies}

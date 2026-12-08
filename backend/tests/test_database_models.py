@@ -19,6 +19,7 @@ def test_phase_one_schema_registers_all_required_tables() -> None:
         "agent_role_assignments",
         "agent_permission_grants",
         "upstream_servers",
+        "upstream_credentials",
         "tools",
         "tool_versions",
         "tool_proposals",

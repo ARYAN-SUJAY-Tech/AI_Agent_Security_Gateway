@@ -31,6 +31,9 @@ a guided walkthrough that exercises every step below and checks each result.
 | POST | `/api/v1/upstream-servers/{id}/disable` | owner, admin, operator | Disable; blocks the next call |
 | POST | `/api/v1/upstream-servers/{id}/revoke` | owner, admin | Terminal revocation |
 | POST | `/api/v1/upstream-servers/{id}/discover-tools` | owner, admin | Discover now: records proposals, quarantines drifted versions |
+| GET | `/api/v1/upstream-servers/{id}/credential` | all | Active binding's metadata (never the secret) |
+| PUT | `/api/v1/upstream-servers/{id}/credential` | owner, admin | Bind or rotate a credential reference (`If-Match`); verified before saving |
+| DELETE | `/api/v1/upstream-servers/{id}/credential` | owner, admin | Revoke (`If-Match`); takes effect on the next call |
 | GET | `/api/v1/tool-proposals[?status=&upstream_server_id=]` | all | List proposals |
 | GET | `/api/v1/tool-proposals/{id}` | all | Review: definition (untrusted), flags, diff |
 | POST | `/api/v1/tool-proposals/{id}/reject` | owner, admin | Reject |

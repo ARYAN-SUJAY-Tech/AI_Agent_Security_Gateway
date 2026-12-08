@@ -53,7 +53,9 @@ python dev/walkthrough.py
 
 It creates a fresh organization each run and drives the whole flow through
 the API, printing each request and checking each expectation:
-1. register and enable an upstream (If-Match required);
+1. register an upstream, bind its API token **by reference** (the mock
+   upstream then demands it; another tenant's secret path is refused), and
+   enable it (If-Match required);
 2. discover tools, see the review flags, and reject the suspicious tool;
 3. propose a high-risk tool version: self-approval is refused, and the
    operator approves with the exact digest;

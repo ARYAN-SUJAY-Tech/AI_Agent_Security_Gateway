@@ -817,3 +817,18 @@ pattern length.
 | Lost updates and racing decisions | ETag/If-Match; conditional state transitions; DB state machine and one-active-version index | `test_optimistic_concurrency_on_upstream_updates`, `test_concurrent_approvals_yield_exactly_one_winner`, `test_database_enforces_the_version_state_machine` |
 | Untrusted annotations used for authorization | Annotations are stored and flagged, never read by authorization | `test_annotations_are_flagged_as_untrusted`; authorization code reads only versioned mappings |
 | Unreviewable governance changes | Every change audited with actor, reason, before/after digest and changed fields | lifecycle and concurrency tests assert audit contents |
+
+------------------------------------------------------------------------
+
+## Milestone 8 threat-model notes (upstream secrets and connectivity)
+
+| Threat | Control | Evidence |
+|---|---|---|
+| Upstream secrets leaking to agents, logs, audit or APIs | References only in the database; `SecretStr` values; redacting reprs; reason-code-only errors; no API returns values | `test_credential_is_injected_and_never_leaks` (canary scan of DEBUG logs, DB rows, API responses, tool results; a mutation check proves detection) |
+| Cross-tenant secret access | Reference paths must be under `<prefix>/<organization_id>/` (checked at bind and at use) | `test_tenant_scope_is_enforced`, `test_binding_validates_scope_and_resolvability` |
+| Credential sent to the wrong host | Binding pinned to the exact destination; endpoint change revokes; per-request destination check in the transport | `test_endpoint_change_revokes_the_binding`, `test_resolver_refuses_unsafe_bindings` |
+| Revoked or rotated credential still used | Binding read per call; rotation and revocation invalidate cache; immutable bindings (trigger) | `test_revocation_applies_to_the_next_call`, `test_bindings_are_immutable_in_the_database`, `test_cache_serves_until_invalidated` |
+| Secret-store or proxy outage bypassing controls | Fail closed before dispatch; readiness reports degradation | `test_secret_provider_outage_fails_closed_without_dispatch`, `test_egress_proxy_outage_fails_closed_without_reaching_upstream`, `test_vault_unreachable_fails_closed` |
+| Token pass-through / confused deputy | OAuth tokens obtained by the gateway for the upstream's `resource`; inbound tokens never forwarded | `test_oauth_client_credentials_flow`, interoperability header assertions |
+| Header injection via credential config | Header names validated; hop-by-hop, MCP routing, cookie and forwarding headers refused | `test_forbidden_injection_headers` |
+| Upstream flapping exhausting the gateway | Per-upstream circuit breaker, fail fast before dispatch | `test_circuit_breaker_*` |

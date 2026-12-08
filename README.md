@@ -54,6 +54,18 @@ audit persistence before an upstream MCP request is made.
   To try it by hand, use [`dev/README.md`](dev/README.md): a local OIDC
   issuer, a mock upstream and a guided walkthrough (development only).
 
+- **Milestone 8 — Upstream secrets and production connectivity:**
+  - Upstreams authenticate with gateway-managed credentials (bearer, API-key
+    header, or OAuth 2.0 client credentials). The gateway stores only Vault
+    references, scoped to the tenant and bound to the exact destination.
+  - Agents never see these credentials, and no log, audit row or API
+    response contains them; a canary test enforces this.
+  - Private-CA support, a per-upstream circuit breaker, and secret-provider
+    health in readiness.
+  - Graceful drain on shutdown, and fail-closed behaviour on outages.
+
+  See [ADR 0011](docs/adr/0011-upstream-secrets-and-production-connectivity.md).
+
 ## Requirements
 
 - Python 3.12

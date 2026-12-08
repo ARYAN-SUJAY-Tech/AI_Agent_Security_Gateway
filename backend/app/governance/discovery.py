@@ -25,11 +25,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth.principals import AdminPrincipal
 from app.core.config import Settings
-from app.database.models import Tool, ToolProposal, ToolVersion, UpstreamServer
+from app.database.models import (
+    Tool,
+    ToolProposal,
+    ToolVersion,
+    UpstreamCredential,
+    UpstreamServer,
+)
 from app.governance.common import add_governance_event
 from app.governance.definitions import DefinitionError, canonicalize, collision_flags
 from app.mcp_gateway.schemas import ToolSchemaError, validate_schema_definition
-from app.mcp_gateway.upstream import discover_upstream_tools
+from app.mcp_gateway.upstream import DestinationPolicy, discover_upstream_tools
+from app.upstream_secrets.resolver import CredentialResolver
 
 logger = logging.getLogger("asg.governance.discovery")
 _DRIFT_LOCK_KEY = 0x4153_4707
@@ -91,10 +98,31 @@ async def record_discovery(
     settings: Settings,
     principal: AdminPrincipal | None,
     request: Request | None,
+    resolver: CredentialResolver | None = None,
 ) -> DiscoveryResult:
-    """Discover ``upstream`` and record proposals and drift. Caller commits."""
+    """Discover ``upstream`` and record proposals and drift. Caller commits.
+
+    Uses the upstream's gateway-managed credential when one is bound; a
+    credential that cannot be resolved raises ``SecretError`` (fail closed).
+    """
     assert upstream.endpoint_url is not None
-    listing = await discover_upstream_tools(upstream.endpoint_url, settings)
+    target = await DestinationPolicy(settings).prepare(upstream.endpoint_url)
+    credential = await session.scalar(
+        select(UpstreamCredential).where(
+            UpstreamCredential.organization_id == upstream.organization_id,
+            UpstreamCredential.upstream_server_id == upstream.id,
+            UpstreamCredential.status == "active",
+        )
+    )
+    headers: dict[str, str] | None = None
+    if credential is not None:
+        resolved = await (resolver or CredentialResolver(settings)).resolve(
+            credential, target.destination
+        )
+        headers = resolved.headers
+    listing = await discover_upstream_tools(
+        upstream.endpoint_url, settings, target=target, credential_headers=headers
+    )
     now = datetime.now(UTC)
     organization_id = upstream.organization_id
     result = DiscoveryResult(upstream_id=upstream.id, complete=listing.complete)
@@ -277,7 +305,9 @@ async def _quarantine_drift(
 
 
 async def run_scheduled_drift_check(
-    session_factory: async_sessionmaker[AsyncSession], settings: Settings
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    resolver: CredentialResolver | None = None,
 ) -> int:
     """Re-check every active upstream once; returns how many were checked.
 
@@ -313,7 +343,12 @@ async def run_scheduled_drift_check(
                     if upstream is None:
                         continue
                     await record_discovery(
-                        work, upstream=upstream, settings=settings, principal=None, request=None
+                        work,
+                        upstream=upstream,
+                        settings=settings,
+                        principal=None,
+                        request=None,
+                        resolver=resolver,
                     )
                 checked += 1
             except Exception:
@@ -326,7 +361,9 @@ async def run_scheduled_drift_check(
 
 
 async def run_drift_scheduler(
-    session_factory: async_sessionmaker[AsyncSession], settings: Settings
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    resolver: CredentialResolver | None = None,
 ) -> None:
     """Background loop for the application lifespan; never fatal."""
     import asyncio
@@ -334,6 +371,6 @@ async def run_drift_scheduler(
     while True:
         await asyncio.sleep(settings.tool_drift_check_interval_seconds)
         try:
-            await run_scheduled_drift_check(session_factory, settings)
+            await run_scheduled_drift_check(session_factory, settings, resolver)
         except Exception:
             logger.exception("Scheduled drift check run failed")

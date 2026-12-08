@@ -42,6 +42,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(tools_router)
     application.include_router(grants_router)
 
+    from app.upstream_secrets.resolver import CredentialResolver
+
+    # One resolver per process: its bounded secret and token caches are shared
+    # by the data plane, discovery and the control plane (ADR 0011).
+    credential_resolver = CredentialResolver(resolved_settings)
+    application.state.credential_resolver = credential_resolver
     mcp_server = None
     if importlib.util.find_spec("mcp") is None:
         if resolved_settings.app_env == "production":
@@ -58,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         gateway = MCPGateway(
             lambda: getattr(application.state, "session_factory", None),
             resolved_settings,
+            credential_resolver,
         )
         mcp_server = gateway.build_server()
         allowed_hosts = resolved_settings.mcp_allowed_hosts or [
@@ -120,7 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             from app.governance.discovery import run_drift_scheduler
 
             drift_scheduler = asyncio.create_task(
-                run_drift_scheduler(session_factory, resolved_settings),
+                run_drift_scheduler(session_factory, resolved_settings, credential_resolver),
                 name="asg-tool-drift-scheduler",
             )
         try:

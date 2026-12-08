@@ -213,3 +213,43 @@ class GrantRead(BaseModel):
     resource_scope: dict[str, Any]
     created_at: datetime
     expires_at: datetime | None
+
+
+# --- Upstream credentials (Milestone 8) ---------------------------------------
+
+
+class OAuthClientCredentials(_Strict):
+    token_url: str = Field(min_length=8, max_length=1000)
+    client_id: str = Field(min_length=1, max_length=255)
+    scope: str | None = Field(default=None, max_length=1000)
+    resource: str | None = Field(default=None, max_length=1000)
+    client_auth: Literal["client_secret_basic", "client_secret_post"] = "client_secret_basic"
+
+
+class CredentialBind(Reason):
+    """Bind a secret *reference* (never a secret value) to an upstream."""
+
+    kind: Literal["bearer", "header", "oauth2_client_credentials"]
+    secret_ref: str = Field(min_length=3, max_length=700)
+    header_name: str | None = Field(default=None, max_length=100)
+    oauth: OAuthClientCredentials | None = None
+
+
+class CredentialRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    upstream_server_id: uuid.UUID
+    kind: str
+    secret_ref: str
+    header_name: str | None
+    oauth_token_url: str | None
+    oauth_client_id: str | None
+    oauth_scope: str | None
+    oauth_resource: str | None
+    oauth_client_auth: str | None
+    destination: str
+    status: str
+    rotated_from_id: uuid.UUID | None
+    created_at: datetime
+    revoked_at: datetime | None
+    revoked_reason: str | None

@@ -392,6 +392,77 @@ class UpstreamServer(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
 
+class UpstreamCredential(Base):
+    """A binding from an upstream to a secret *reference* (ADR 0011).
+
+    The secret itself lives in the configured secret provider. A binding is
+    tied to the exact destination origin the upstream had when it was bound;
+    it is immutable apart from revocation (trigger enforced).
+    """
+
+    __tablename__ = "upstream_credentials"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('bearer', 'header', 'oauth2_client_credentials')",
+            name="ck_upstream_credentials_kind",
+        ),
+        CheckConstraint("status IN ('active', 'revoked')", name="ck_upstream_credentials_status"),
+        CheckConstraint(
+            "(kind <> 'header' OR header_name IS NOT NULL) "
+            "AND (kind <> 'oauth2_client_credentials' "
+            "OR (oauth_token_url IS NOT NULL AND oauth_client_id IS NOT NULL "
+            "AND oauth_client_auth IN ('client_secret_basic', 'client_secret_post')))",
+            name="ck_upstream_credentials_shape",
+        ),
+        CheckConstraint(
+            "(status = 'revoked') = (revoked_at IS NOT NULL)",
+            name="ck_upstream_credentials_revocation",
+        ),
+        UniqueConstraint("id", "organization_id", name="uq_upstream_credentials_id_org"),
+        ForeignKeyConstraint(
+            ["upstream_server_id", "organization_id"],
+            ["upstream_servers.id", "upstream_servers.organization_id"],
+            name="fk_upstream_credentials_upstream_org",
+        ),
+        ForeignKeyConstraint(
+            ["rotated_from_id", "organization_id"],
+            ["upstream_credentials.id", "upstream_credentials.organization_id"],
+            name="fk_upstream_credentials_rotated_from_org",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_admin_membership_id", "organization_id"],
+            ["admin_memberships.id", "admin_memberships.organization_id"],
+            name="fk_upstream_credentials_creator_org",
+        ),
+        Index(
+            "uq_upstream_credentials_one_active",
+            "organization_id",
+            "upstream_server_id",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    upstream_server_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    secret_ref: Mapped[str] = mapped_column(Text, nullable=False)
+    header_name: Mapped[str | None] = mapped_column(String(100))
+    oauth_token_url: Mapped[str | None] = mapped_column(Text)
+    oauth_client_id: Mapped[str | None] = mapped_column(String(255))
+    oauth_scope: Mapped[str | None] = mapped_column(String(1000))
+    oauth_resource: Mapped[str | None] = mapped_column(Text)
+    oauth_client_auth: Mapped[str | None] = mapped_column(String(30))
+    destination: Mapped[str] = mapped_column(String(300), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
+    rotated_from_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    created_by_admin_membership_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    created_at: Mapped[datetime] = created_at_column()
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_reason: Mapped[str | None] = mapped_column(String(100))
+
+
 class Tool(Base):
     __tablename__ = "tools"
     __table_args__ = (

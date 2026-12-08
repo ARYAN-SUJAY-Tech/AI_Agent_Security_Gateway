@@ -24,6 +24,8 @@ IDP = f"http://127.0.0.1:{IDP_PORT}"
 UPSTREAM = f"http://127.0.0.1:{UPSTREAM_PORT}"
 AUDIENCE = "asg-dev-admin"
 ENV_FILE = ROOT / "dev" / ".env.local-stack"
+# Development secret provider file (git-ignored via the .env.* rule).
+SECRETS_FILE = ROOT / "dev" / ".env.dev-secrets.json"
 ROLES = ("owner", "operator", "auditor")
 
 

@@ -28,6 +28,7 @@ import asyncio
 import ipaddress
 import json
 import socket
+import ssl
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -236,11 +237,22 @@ class _PinnedNetworkBackend(httpcore2.AsyncNetworkBackend):
         await self._inner.sleep(seconds)
 
 
+def _ssl_context(settings: Settings) -> ssl.SSLContext:
+    # A private CA bundle (WP8.2) replaces the default trust store; hostname
+    # verification stays on in every mode.
+    if settings.upstream_ca_bundle_file:
+        return httpx2.create_ssl_context(verify=settings.upstream_ca_bundle_file, trust_env=False)
+    return httpx2.create_ssl_context(trust_env=False)
+
+
 def _base_transport(target: UpstreamTarget, settings: Settings) -> httpx2.AsyncHTTPTransport:
+    # Each invocation gets its own client and pool: connections are never
+    # shared across organizations, upstreams or credentials.
     limits = httpx2.Limits(max_connections=4, max_keepalive_connections=0)
     if target.pinned_addresses is None:
         return httpx2.AsyncHTTPTransport(
             proxy=settings.upstream_egress_proxy_url,
+            verify=_ssl_context(settings),
             trust_env=False,
             retries=0,
             limits=limits,
@@ -249,7 +261,7 @@ def _base_transport(target: UpstreamTarget, settings: Settings) -> httpx2.AsyncH
     # Replace the pool so connections go through the pinned backend. TLS keeps
     # SNI and certificate verification bound to the approved hostname.
     transport._pool = httpcore2.AsyncConnectionPool(
-        ssl_context=httpx2.create_ssl_context(trust_env=False),
+        ssl_context=_ssl_context(settings),
         max_connections=4,
         max_keepalive_connections=0,
         http1=True,
@@ -338,9 +350,19 @@ class _BoundedStream(httpx2.AsyncByteStream):
 
 
 class GatewayTransport(httpx2.AsyncBaseTransport):
-    def __init__(self, target: UpstreamTarget, settings: Settings, trace: InvocationTrace) -> None:
+    def __init__(
+        self,
+        target: UpstreamTarget,
+        settings: Settings,
+        trace: InvocationTrace,
+        *,
+        credential_headers: dict[str, str] | None = None,
+    ) -> None:
         self._target = target
         self._trace = trace
+        # Gateway-managed upstream credentials (ADR 0011), injected just before
+        # send and only on requests to the bound destination.
+        self._credential_headers = dict(credential_headers or {})
         self._max_body = settings.mcp_max_response_bytes
         self._max_headers = settings.mcp_max_response_header_bytes
         self._inner = _base_transport(target, settings)
@@ -363,6 +385,8 @@ class GatewayTransport(httpx2.AsyncBaseTransport):
             raise EgressViolation("DESTINATION_MISMATCH")
         for header in _STRIPPED_REQUEST_HEADERS:
             request.headers.pop(header, None)
+        for name, value in self._credential_headers.items():
+            request.headers[name] = value
         request.headers["accept-encoding"] = "identity"
 
         method = _json_method(request)
@@ -426,9 +450,10 @@ async def _connected_client(
     trace: InvocationTrace,
     *,
     timeout_seconds: float,
+    credential_headers: dict[str, str] | None = None,
 ) -> AsyncIterator[Client]:
     http_client = httpx2.AsyncClient(
-        transport=GatewayTransport(target, settings, trace),
+        transport=GatewayTransport(target, settings, trace, credential_headers=credential_headers),
         trust_env=False,
         follow_redirects=False,
         timeout=httpx2.Timeout(timeout_seconds),
@@ -481,6 +506,7 @@ async def call_upstream_tool(
     settings: Settings,
     timeout_seconds: float,
     trace: InvocationTrace,
+    credential_headers: dict[str, str] | None = None,
 ) -> CallToolResult:
     """Call an approved remote MCP tool once, with a total deadline.
 
@@ -490,7 +516,11 @@ async def call_upstream_tool(
     try:
         async with asyncio.timeout(timeout_seconds):
             async with _connected_client(
-                target, settings, trace, timeout_seconds=timeout_seconds
+                target,
+                settings,
+                trace,
+                timeout_seconds=timeout_seconds,
+                credential_headers=credential_headers,
             ) as client:
                 # send_request (not session.call_tool): the SDK must neither
                 # replay input_required rounds nor validate output against the
@@ -519,7 +549,13 @@ class DiscoveryListing:
     complete: bool  # False if the listing was cut at the configured maximum
 
 
-async def discover_upstream_tools(endpoint: str, settings: Settings) -> DiscoveryListing:
+async def discover_upstream_tools(
+    endpoint: str,
+    settings: Settings,
+    *,
+    target: UpstreamTarget | None = None,
+    credential_headers: dict[str, str] | None = None,
+) -> DiscoveryListing:
     """Return upstream tool definitions as untrusted proposals.
 
     Follows ``nextCursor`` until the listing ends or
@@ -527,7 +563,7 @@ async def discover_upstream_tools(endpoint: str, settings: Settings) -> Discover
     same egress and response limits as tool calls. Nothing is written to the
     approved registry or activated here.
     """
-    target = await DestinationPolicy(settings).prepare(endpoint)
+    target = target or await DestinationPolicy(settings).prepare(endpoint)
     trace = InvocationTrace()
     timeout = settings.mcp_max_timeout_seconds
     maximum = settings.tool_discovery_max_tools
@@ -535,7 +571,13 @@ async def discover_upstream_tools(endpoint: str, settings: Settings) -> Discover
     complete = True
     try:
         async with asyncio.timeout(timeout):
-            async with _connected_client(target, settings, trace, timeout_seconds=timeout) as c:
+            async with _connected_client(
+                target,
+                settings,
+                trace,
+                timeout_seconds=timeout,
+                credential_headers=credential_headers,
+            ) as c:
                 cursor: str | None = None
                 seen_cursors: set[str] = set()
                 while True:

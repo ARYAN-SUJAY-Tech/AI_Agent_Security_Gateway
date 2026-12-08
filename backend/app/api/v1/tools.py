@@ -71,6 +71,7 @@ from app.schemas.governance import (
     VersionPropose,
     VersionRead,
 )
+from app.upstream_secrets.providers import SecretError
 
 router = APIRouter(prefix="/api/v1", tags=["tool-governance"])
 
@@ -121,8 +122,17 @@ async def discover(
         raise GovernanceError(409, "UPSTREAM_REVOKED")
     try:
         result = await record_discovery(
-            session, upstream=upstream, settings=settings, principal=principal, request=request
+            session,
+            upstream=upstream,
+            settings=settings,
+            principal=principal,
+            request=request,
+            resolver=getattr(request.app.state, "credential_resolver", None),
         )
+    except SecretError as exc:
+        raise GovernanceError(
+            409, "UPSTREAM_CREDENTIAL_UNAVAILABLE", reason_code=exc.reason_code
+        ) from None
     except UpstreamEndpointError as exc:
         raise GovernanceError(422, "DESTINATION_REJECTED", reason_code=exc.reason_code) from None
     except UpstreamCallError as exc:

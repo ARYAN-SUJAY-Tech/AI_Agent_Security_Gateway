@@ -70,6 +70,31 @@ of truth is `backend/app/core/config.py`.
 | `GOVERNANCE_SEPARATE_APPROVER` | `high_risk` | `high_risk`: for `high` and `critical` tools, the approver must differ from the proposer. `always`: for all tools. `never`: off, and refused in production. |
 | `TOOL_DISCOVERY_MAX_TOOLS` | `500` | Upper bound on tools read per discovery, across pages. A listing cut at this bound is marked incomplete, and missing tools are not quarantined. |
 
+## Upstream secrets (ADR 0011)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `SECRET_PROVIDER` | `none` | `vault`, `development` (refused outside local/test) or `none`. With `none`, credentialed upstreams fail closed. |
+| `VAULT_ADDR` | unset | Required for `vault`. HTTPS, except `http://` to loopback in local/test. |
+| `VAULT_TOKEN_FILE` | unset | Path to a file holding the Vault token. It is re-read on every lookup, so it works with Vault Agent sinks. **prod**: required (not `VAULT_TOKEN`). |
+| `VAULT_TOKEN` | unset | Local/test convenience only; set exactly one of `VAULT_TOKEN` and `VAULT_TOKEN_FILE`. |
+| `VAULT_NAMESPACE` | unset | Vault Enterprise / HCP namespace. |
+| `VAULT_KV_MOUNT` | `secret` | The KV v2 mount. |
+| `VAULT_CA_CERT_FILE` | unset | Private CA for the Vault server. |
+| `VAULT_TIMEOUT_SECONDS` | `5` | |
+| `SECRET_PATH_PREFIX` | `asg` | References must live under `<prefix>/<organization_id>/`. |
+| `SECRET_CACHE_TTL_SECONDS` | `60` | Per-process cache for secret values (0 to 600; 0 disables). Rotation inside Vault takes effect within this TTL. |
+| `SECRET_CACHE_MAX_ENTRIES` | `1000` | |
+| `DEVELOPMENT_SECRETS_FILE` | unset | JSON `{"<path>#<key>": "value"}` for the development provider. |
+
+## Production connectivity (ADR 0011)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `UPSTREAM_CA_BUNDLE_FILE` | unset | PEM bundle that replaces the default trust store for upstreams and token endpoints, for upstreams behind a private CA. Hostname verification stays on. |
+| `UPSTREAM_CIRCUIT_FAILURE_THRESHOLD` | `5` | Consecutive transport failures that open an upstream's circuit. |
+| `UPSTREAM_CIRCUIT_RESET_SECONDS` | `30` | Time before a half-open trial call is allowed. |
+
 ## Compose-only variables
 
 | Variable | Used by | Notes |

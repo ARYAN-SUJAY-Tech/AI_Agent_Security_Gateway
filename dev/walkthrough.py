@@ -131,7 +131,7 @@ async def main() -> int:
         api = Api(http, organization_id, tokens)
         check(True, f"organization {organization_id}")
 
-        step("Register the upstream (starts disabled) and enable it")
+        step("Register the upstream, bind its API credential, and enable it")
         response = await api(
             "owner",
             "POST",
@@ -144,6 +144,41 @@ async def main() -> int:
         )
         upstream = response.json()["data"]
         check(upstream["status"] == "disabled", "new upstreams start disabled")
+
+        # The upstream needs its own API token. The gateway holds a *reference*;
+        # the value lives in the secret provider (a local file in development).
+        upstream_token = f"dev-upstream-token-{uuid.uuid4().hex[:8]}"
+        secrets = json.loads(_common.SECRETS_FILE.read_text())
+        secrets[f"asg/{organization_id}/billing#token"] = upstream_token
+        _common.SECRETS_FILE.write_text(json.dumps(secrets))
+        await http.post(f"{_common.UPSTREAM}/_control/require-auth", json={"token": upstream_token})
+        credential_path = f"/api/v1/upstream-servers/{upstream['id']}/credential"
+        response = await api(
+            "owner",
+            "PUT",
+            credential_path,
+            {
+                "kind": "bearer",
+                "secret_ref": f"development:asg/{organization_id}/billing#token",
+                "reason": "Billing API token",
+            },
+            if_match='"1"',
+        )
+        bound = response.json()["data"]
+        check(bound["status"] == "active", f"credential bound by reference: {bound['secret_ref']}")
+        other = await api(
+            "owner",
+            "PUT",
+            credential_path,
+            {
+                "kind": "bearer",
+                "secret_ref": f"development:asg/{uuid.uuid4()}/billing#token",
+                "reason": "another tenant's secret",
+            },
+            if_match='"2"',
+        )
+        check(other.status_code == 422, "another tenant's secret path is refused")
+        upstream["revision"] = 2
         response = await api(
             "owner",
             "POST",
@@ -334,9 +369,15 @@ async def main() -> int:
         check(
             denied.is_error is True, f"inv-2 denied: {text_of(denied).split(' Correlation')[0]!r}"
         )
+        stats = (await http.get(f"{_common.UPSTREAM}/_control/stats")).json()
+        check(stats["calls"] == 1, "exactly one upstream call")
         check(
-            (await http.get(f"{_common.UPSTREAM}/_control/stats")).json()["calls"] == 1,
-            "exactly one upstream call",
+            stats["rejected_requests"] == 0 and stats["authorized_requests"] > 0,
+            "the gateway authenticated to the upstream with the bound credential",
+        )
+        check(
+            upstream_token not in json.dumps(allowed.model_dump(mode="json")),
+            "the agent never sees the upstream credential",
         )
 
         step("Rug pull: the upstream silently changes the approved tool's description")

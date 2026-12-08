@@ -72,6 +72,27 @@ class Settings(BaseSettings):
     governance_separate_approver: Literal["high_risk", "always", "never"] = "high_risk"
     tool_discovery_max_tools: int = Field(default=500, ge=1, le=2_000)
 
+    # Upstream secrets (Milestone 8, ADR 0011). "none" fails every credentialed
+    # upstream closed; "development" reads a local JSON file (local/test only).
+    secret_provider: Literal["none", "development", "vault"] = "none"
+    development_secrets_file: str | None = Field(default=None, max_length=1000)
+    vault_addr: str | None = Field(default=None, max_length=500)
+    vault_token: SecretStr | None = None
+    vault_token_file: str | None = Field(default=None, max_length=1000)
+    vault_namespace: str | None = Field(default=None, max_length=200)
+    vault_kv_mount: str = Field(default="secret", pattern=r"^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,99}$")
+    vault_ca_cert_file: str | None = Field(default=None, max_length=1000)
+    vault_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    # Secret references must live under <prefix>/<organization_id>/ (tenant scoping).
+    secret_path_prefix: str = Field(default="asg", pattern=r"^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,99}$")
+    secret_cache_ttl_seconds: int = Field(default=60, ge=0, le=600)
+    secret_cache_max_entries: int = Field(default=1_000, ge=1, le=100_000)
+
+    # Production connectivity (WP8.2).
+    upstream_ca_bundle_file: str | None = Field(default=None, max_length=1000)
+    upstream_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
+    upstream_circuit_reset_seconds: float = Field(default=30.0, gt=0, le=600)
+
     request_id_header: str = Field(default="X-Request-ID", min_length=1, max_length=64)
     correlation_id_header: str = Field(default="X-Correlation-ID", min_length=1, max_length=64)
 
@@ -112,6 +133,7 @@ class Settings(BaseSettings):
                 "Production MCP deployments require explicit allowed hosts and origins"
             )
         self._validate_egress()
+        self._validate_secrets()
         if self.app_env == "production" and self.governance_separate_approver == "never":
             raise ValueError(
                 "Production requires separation of duties for at least high-risk tool approvals"
@@ -151,6 +173,28 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires MCP_CURSOR_SECRET of at least 32 characters")
         if self.invocation_stale_after_seconds <= self.mcp_max_timeout_seconds:
             raise ValueError("INVOCATION_STALE_AFTER_SECONDS must exceed MCP_MAX_TIMEOUT_SECONDS")
+
+    def _validate_secrets(self) -> None:
+        development = self.app_env in {"local", "test"}
+        if self.secret_provider == "development" and not development:
+            raise ValueError("SECRET_PROVIDER=development is refused outside local/test")
+        if self.secret_provider == "development" and not self.development_secrets_file:
+            raise ValueError("SECRET_PROVIDER=development requires DEVELOPMENT_SECRETS_FILE")
+        if self.secret_provider == "vault":
+            if not self.vault_addr:
+                raise ValueError("SECRET_PROVIDER=vault requires VAULT_ADDR")
+            vault = urlparse(self.vault_addr)
+            loopback = vault.hostname in {"127.0.0.1", "localhost", "::1"}
+            if vault.scheme != "https" and not (
+                development and vault.scheme == "http" and loopback
+            ):
+                raise ValueError("VAULT_ADDR must use HTTPS (HTTP only for loopback in local/test)")
+            if vault.username or vault.password or vault.query or vault.fragment:
+                raise ValueError("VAULT_ADDR must not contain credentials, query or fragment")
+            if (self.vault_token is None) == (self.vault_token_file is None):
+                raise ValueError("Set exactly one of VAULT_TOKEN or VAULT_TOKEN_FILE")
+            if self.app_env == "production" and self.vault_token is not None:
+                raise ValueError("Production must read the Vault token from VAULT_TOKEN_FILE")
 
     @property
     def sqlalchemy_database_url(self) -> str:

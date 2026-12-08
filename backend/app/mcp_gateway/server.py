@@ -58,7 +58,14 @@ from app.authorization.service import (
     discoverable_tool_ids,
 )
 from app.core.config import Settings
-from app.database.models import AuditEvent, Tool, ToolVersion, UpstreamServer
+from app.database.models import (
+    AuditEvent,
+    Tool,
+    ToolVersion,
+    UpstreamCredential,
+    UpstreamServer,
+)
+from app.mcp_gateway.circuit import TRANSPORT_FAILURES, CircuitBreaker
 from app.mcp_gateway.context import get_current_principal
 from app.mcp_gateway.cursors import CursorCodec, InvalidCursorError
 from app.mcp_gateway.resources import (
@@ -81,6 +88,8 @@ from app.mcp_gateway.upstream import (
     UpstreamTarget,
     call_upstream_tool,
 )
+from app.upstream_secrets.providers import SecretError  # noqa: E402
+from app.upstream_secrets.resolver import CredentialResolver  # noqa: E402
 
 logger = logging.getLogger("asg.mcp")
 
@@ -180,12 +189,17 @@ class MCPGateway:
         self,
         session_factory_provider: Callable[[], async_sessionmaker[AsyncSession] | None],
         settings: Settings,
+        credential_resolver: CredentialResolver | None = None,
     ) -> None:
         self._session_factory_provider = session_factory_provider
         self._settings = settings
         self._concurrency = asyncio.Semaphore(settings.mcp_max_concurrent_calls)
         self._destinations = DestinationPolicy(settings)
         self._cursors = CursorCodec(settings.mcp_cursor_secret)
+        self._credentials = credential_resolver or CredentialResolver(settings)
+        self._circuits = CircuitBreaker(
+            settings.upstream_circuit_failure_threshold, settings.upstream_circuit_reset_seconds
+        )
 
     def build_server(self) -> Server:
         return Server(
@@ -361,8 +375,13 @@ class MCPGateway:
             await self._finish(invocation, "failed", "INVALID_ARGUMENTS")
             return self._error(MSG_INVALID_ARGUMENTS, invocation)
 
-        target = await self._prepare_target(invocation, upstream)
-        if target is None:
+        prepared = await self._prepare_target(invocation, upstream)
+        if prepared is None:
+            return self._error(MSG_NOT_DISPATCHED, invocation)
+        target, credential_headers = prepared
+        circuit_key = str(upstream.id)
+        if not self._circuits.allow(circuit_key):
+            await self._finish(invocation, "failed", "UPSTREAM_CIRCUIT_OPEN")
             return self._error(MSG_NOT_DISPATCHED, invocation)
 
         timeout_seconds = min(tool.timeout_ms / 1000, self._settings.mcp_max_timeout_seconds)
@@ -371,15 +390,18 @@ class MCPGateway:
             async with asyncio.timeout(timeout_seconds):
                 await self._concurrency.acquire()
         except TimeoutError:
+            self._circuits.release(circuit_key)
             await self._finish(invocation, "failed", "GATEWAY_CONCURRENCY_EXHAUSTED")
             return self._error(MSG_NOT_DISPATCHED, invocation)
 
         try:
             if not await self._record_dispatch(invocation, target):
+                self._circuits.release(circuit_key)
                 return self._error(MSG_NOT_DISPATCHED, invocation)
             invocation.dispatched = True
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                self._circuits.release(circuit_key)
                 await self._finish(invocation, "failed", "UPSTREAM_NOT_DISPATCHED")
                 return self._error(MSG_NOT_DISPATCHED, invocation)
             try:
@@ -390,9 +412,17 @@ class MCPGateway:
                     settings=self._settings,
                     timeout_seconds=remaining,
                     trace=invocation.trace,
+                    credential_headers=credential_headers,
                 )
             except UpstreamCallError as exc:
+                self._circuits.record(
+                    circuit_key, transport_failure=exc.reason_code in TRANSPORT_FAILURES
+                )
                 return await self._finish_with_error(invocation, exc.state, exc.reason_code)
+            except BaseException:
+                self._circuits.release(circuit_key)
+                raise
+            self._circuits.record(circuit_key, transport_failure=False)
         finally:
             self._concurrency.release()
 
@@ -432,17 +462,22 @@ class MCPGateway:
 
     async def _prepare_target(
         self, invocation: _Invocation, upstream: UpstreamServer
-    ) -> UpstreamTarget | None:
+    ) -> tuple[UpstreamTarget, dict[str, str] | None] | None:
+        """Destination checks, then the upstream credential (ADR 0011).
+
+        The inbound agent credential is never forwarded (I-6). A gateway-managed
+        credential is resolved here, before dispatch; any failure fails closed
+        without contacting the upstream.
+        """
         if upstream.credential_secret_ref:
-            # No secret-provider adapter until M8. The inbound agent credential
-            # is never forwarded as an upstream credential (I-6).
+            # Legacy free-form reference column: never used; bind via the API.
             await self._finish(invocation, "failed", "SECRET_PROVIDER_UNAVAILABLE")
             return None
         if not upstream.endpoint_url:
             await self._finish(invocation, "failed", "UPSTREAM_ENDPOINT_MISSING")
             return None
         try:
-            return await self._destinations.prepare(upstream.endpoint_url)
+            target = await self._destinations.prepare(upstream.endpoint_url)
         except UpstreamEndpointError as exc:
             logger.warning(
                 "Upstream destination refused",
@@ -453,6 +488,34 @@ class MCPGateway:
             )
             await self._finish(invocation, "failed", exc.reason_code)
             return None
+        credential = await self._active_credential(upstream)
+        if credential is None:
+            return target, None
+        try:
+            resolved = await self._credentials.resolve(credential, target.destination)
+        except SecretError as exc:
+            logger.warning(
+                "Upstream credential unavailable; call refused",
+                extra={
+                    "event": "asg.alert.upstream_credential_unavailable",
+                    "correlation_id": str(invocation.correlation_id),
+                    "reason_code": exc.reason_code,
+                },
+            )
+            await self._finish(invocation, "failed", exc.reason_code)
+            return None
+        return target, resolved.headers
+
+    async def _active_credential(self, upstream: UpstreamServer) -> UpstreamCredential | None:
+        async with self._session_factory()() as session:
+            credential: UpstreamCredential | None = await session.scalar(
+                select(UpstreamCredential).where(
+                    UpstreamCredential.organization_id == upstream.organization_id,
+                    UpstreamCredential.upstream_server_id == upstream.id,
+                    UpstreamCredential.status == "active",
+                )
+            )
+            return credential
 
     async def _finish_with_error(
         self, invocation: _Invocation, state: ExecutionState, reason_code: str

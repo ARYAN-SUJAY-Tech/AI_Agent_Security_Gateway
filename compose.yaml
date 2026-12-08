@@ -92,6 +92,12 @@ services:
       UPSTREAM_ALLOWED_DESTINATIONS: ${UPSTREAM_ALLOWED_DESTINATIONS:-[]}
       UPSTREAM_EGRESS_PROXY_URL: http://egress-proxy:3128
       MCP_CURSOR_SECRET: ${MCP_CURSOR_SECRET:-}
+      # Upstream secrets (ADR 0011). For Vault, set SECRET_PROVIDER=vault,
+      # VAULT_ADDR, and mount a token file at VAULT_TOKEN_FILE.
+      SECRET_PROVIDER: ${SECRET_PROVIDER:-none}
+      VAULT_ADDR: ${VAULT_ADDR:-}
+      VAULT_TOKEN_FILE: ${VAULT_TOKEN_FILE:-}
+      VAULT_NAMESPACE: ${VAULT_NAMESPACE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,6 +105,8 @@ services:
         condition: service_started
     networks: [asg_internal]
     read_only: true
+    # Longer than uvicorn's 30 s graceful drain so in-flight calls can finish.
+    stop_grace_period: 40s
     tmpfs:
       - /tmp:size=16m,noexec,nosuid,nodev
 
