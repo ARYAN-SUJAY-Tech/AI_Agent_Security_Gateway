@@ -32,8 +32,8 @@ jobs:
           python -m pip check
       - name: Dependency lock review
         run: python scripts/check_dependency_lock.py
-      - run: ruff check backend
-      - run: ruff format --check backend
+      - run: ruff check backend scripts deploy dev
+      - run: ruff format --check backend scripts deploy dev
       - run: mypy backend/app
       - name: Unit and application tests (PostgreSQL tests skip here)
         run: pytest -ra
@@ -74,6 +74,16 @@ jobs:
         run: |
           pytest -ra -p no:cacheprovider | tee pytest.log
           if grep -E "^SKIPPED" pytest.log; then echo "Unexpected skips"; exit 1; fi
+      - name: Development walkthrough (smoke test of the control plane)
+        env:
+          ASG_DEV_DATABASE_URL: postgresql+asyncpg://asg:ci-only-disposable-password@127.0.0.1:5432/asg_test
+        run: |
+          python dev/local_stack.py > local_stack.log 2>&1 &
+          timeout 120 bash -c 'until curl -sf http://127.0.0.1:8100/health/live; do sleep 1; done'
+          python dev/walkthrough.py
+      - name: Local stack log
+        if: failure()
+        run: cat local_stack.log || true
 
   supply-chain:
     name: Dependency audit and secret scanning

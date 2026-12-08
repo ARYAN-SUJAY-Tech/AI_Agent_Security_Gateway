@@ -3,6 +3,12 @@
 For administrators and integrators who onboard upstream MCP servers and tools.
 Design rationale: [ADR 0010](adr/0010-control-plane-and-tool-definition-integrity.md).
 
+## Try it locally
+
+[`dev/README.md`](../dev/README.md) starts a development-only stack: the
+gateway, a local OIDC issuer and a mock upstream that can "drift". It also has
+a guided walkthrough that exercises every step below and checks each result.
+
 ## Conventions
 
 - Authenticate with an administrator OIDC token (`Authorization: Bearer …`).

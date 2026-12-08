@@ -51,6 +51,8 @@ audit persistence before an upstream MCP request is made.
 
   See [`docs/control-plane.md`](docs/control-plane.md) and
   [ADR 0010](docs/adr/0010-control-plane-and-tool-definition-integrity.md).
+  To try it by hand, use [`dev/README.md`](dev/README.md): a local OIDC
+  issuer, a mock upstream and a guided walkthrough (development only).
 
 ## Requirements
 
