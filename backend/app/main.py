@@ -22,6 +22,36 @@ from app.middleware.request_context import RequestContextMiddleware
 
 logger = logging.getLogger("asg.application")
 
+_DEFAULT_PORTS = {"https": "443", "http": "80"}
+
+
+def expand_default_ports(hosts: list[str], origins: list[str]) -> tuple[list[str], list[str]]:
+    """Treat an authority with and without its default port as the same one.
+
+    HTTPS clients send ``Host: gateway.example.com``, not ``...:443``, and
+    browsers omit default ports from ``Origin``. The MCP SDK compares exactly,
+    so ``gateway.example.com:443`` alone would reject every real request. The
+    hostname check (DNS-rebinding protection) is unchanged.
+    """
+    expanded_hosts: list[str] = []
+    for host in hosts:
+        candidates = [host]
+        name, _, port = host.rpartition(":")
+        if port in _DEFAULT_PORTS.values() and name:
+            candidates.append(name)
+        elif not host.endswith(":*") and not (port.isdigit() and name):
+            candidates += [f"{host}:{default}" for default in _DEFAULT_PORTS.values()]
+        expanded_hosts += [c for c in candidates if c not in expanded_hosts]
+    expanded_origins: list[str] = []
+    for origin in origins:
+        candidates = [origin]
+        scheme, _, authority = origin.partition("://")
+        default = _DEFAULT_PORTS.get(scheme.lower())
+        if default and authority.endswith(f":{default}"):
+            candidates.append(f"{scheme}://{authority[: -len(default) - 1]}")
+        expanded_origins += [c for c in candidates if c not in expanded_origins]
+    return expanded_hosts, expanded_origins
+
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings or get_settings()
@@ -85,6 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "http://localhost:*",
             "http://[::1]:*",
         ]
+        allowed_hosts, allowed_origins = expand_default_ports(allowed_hosts, allowed_origins)
         transport_security = TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=allowed_hosts,

@@ -39,7 +39,7 @@ image:
 existingSecret: {name: asg-secrets}
 migrations: {databaseUrlKey: MIGRATION_DATABASE_URL}   # schema owner for migrations only
 gateway:
-  allowedHosts: ["gateway.acme.example:443"]
+  allowedHosts: ["gateway.acme.example"]
   allowedOrigins: ["https://console.acme.example"]
   upstreamAllowedDestinations: ["https://mcp.vendor.example"]
 oidc:
@@ -79,7 +79,7 @@ the allowed hosts or origins, or the Vault address when Vault is selected.
 ## 3. Install
 
 ```bash
-helm install asg oci://ghcr.io/<owner>/charts/ai-agent-security-gateway --version 0.9.0 \
+helm install asg oci://ghcr.io/aryan-sujay-tech/charts/ai-agent-security-gateway --version 1.0.0 \
   -n asg -f values.yaml
 # or from a checkout: helm install asg deploy/helm/ai-agent-security-gateway -n asg -f values.yaml
 kubectl -n asg rollout status deploy/asg-asg
@@ -104,8 +104,8 @@ Every line of the egress check must read `PASS`. Readiness should report
 - **Verify a release image signature:**
 
   ```bash
-  cosign verify ghcr.io/<owner>/<repo>@sha256:<digest> \
-    --certificate-identity-regexp 'https://github.com/<owner>/<repo>/.github/workflows/release.yml@refs/tags/v.*' \
+  cosign verify ghcr.io/aryan-sujay-tech/ai_agent_security_gateway@sha256:<digest> \
+    --certificate-identity-regexp 'https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/.github/workflows/release.yml@refs/tags/v.*' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
   ```
 

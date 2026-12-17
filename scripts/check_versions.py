@@ -1,4 +1,4 @@
-"""Release version consistency (CI gate): app, pyproject and Helm chart must agree.
+"""Release version consistency (CI gate): app, pyproject, chart, UI and changelog agree.
 
 Run from the repository root: ``python scripts/check_versions.py``.
 """
@@ -33,6 +33,12 @@ def main() -> int:
         "admin-ui/package.json": json.loads((ROOT / "admin-ui/package.json").read_text())[
             "version"
         ],
+        "admin-ui/package-lock.json": json.loads((ROOT / "admin-ui/package-lock.json").read_text())[
+            "packages"
+        ][""]["version"],
+        "CHANGELOG.md latest": find(
+            r"^## \[(\d+\.\d+\.\d+)\]", (ROOT / "CHANGELOG.md").read_text()
+        ),
     }
     for source, version in versions.items():
         print(f"{source}: {version}")

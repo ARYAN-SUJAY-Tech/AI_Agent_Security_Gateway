@@ -45,7 +45,7 @@ Provider setup: [admin-ui.md](admin-ui.md).
 
 | Variable | Default | Notes |
 |---|---|---|
-| `MCP_ALLOWED_HOSTS` | loopback in non-production | JSON array of `host:port` values. **prod**: required. |
+| `MCP_ALLOWED_HOSTS` | loopback in non-production | JSON array of host names as clients send them, e.g. `["gateway.example.com"]`. A default port (`:443`, `:80`) is equivalent to none; other ports must be listed. **prod**: required. |
 | `MCP_ALLOWED_ORIGINS` | loopback in non-production | JSON array. **prod**: required; no wildcards. |
 | `MCP_MAX_REQUEST_BODY_BYTES` | `1048576` | 1 KiB–4 MiB. |
 | `MCP_MAX_TOOLS_PER_PAGE` | `200` | Page size for `tools/list`. |
@@ -96,6 +96,7 @@ Provider setup: [admin-ui.md](admin-ui.md).
 | `VAULT_KV_MOUNT` | `secret` | The KV v2 mount. |
 | `VAULT_CA_CERT_FILE` | unset | Private CA for the Vault server. |
 | `VAULT_TIMEOUT_SECONDS` | `5` | |
+| `VAULT_EGRESS` | `direct` | `proxy` sends Vault traffic through the egress proxy, which then allows exactly the `VAULT_ADDR` origin (never added to the upstream allowlist). Use it with Docker Compose and an external Vault, whose address must be public. Requires `UPSTREAM_EGRESS_PROXY_URL`. |
 | `SECRET_PATH_PREFIX` | `asg` | References must live under `<prefix>/<organization_id>/`. |
 | `SECRET_CACHE_TTL_SECONDS` | `60` | Per-process cache for secret values (0 to 600; 0 disables). Rotation inside Vault takes effect within this TTL. |
 | `SECRET_CACHE_MAX_ENTRIES` | `1000` | |
@@ -115,3 +116,5 @@ Provider setup: [admin-ui.md](admin-ui.md).
 |---|---|---|
 | `POSTGRES_PASSWORD` | `postgres`, `api` | Required. Keep it in `.env`, never commit it. |
 | `UPSTREAM_ALLOWED_DESTINATIONS` | `api`, `egress-config` | The same value drives the gateway and the rendered Squid rules. |
+| `ASG_IMAGE` | `api`, `migrate`, `egress-config` | Published image to run instead of building from source. |
+| `ASG_DOMAIN` | `https` (`compose.tls.yaml`) | Public host name; Caddy obtains its certificate automatically. |

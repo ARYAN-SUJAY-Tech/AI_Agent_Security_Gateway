@@ -11,7 +11,7 @@ replicaCount: 2
 
 gateway:
   # Externally visible host:port and browser origins allowed to call /mcp.
-  allowedHosts: []          # e.g. ["gateway.example.com:443"]
+  allowedHosts: []          # e.g. ["gateway.example.com"] (the host clients connect to)
   allowedOrigins: []        # e.g. ["https://console.example.com"]
   # Exact upstream origins; the same list renders the egress proxy rules.
   upstreamAllowedDestinations: []   # e.g. ["https://mcp.vendor.example"]

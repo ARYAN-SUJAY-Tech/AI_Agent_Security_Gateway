@@ -1,0 +1,22 @@
+# HTTPS front door for a single-server install (compose.tls.yaml).
+# Caddy obtains and renews a certificate for ASG_DOMAIN automatically
+# (Let's Encrypt or ZeroSSL); ports 80 and 443 must be reachable from the internet.
+{
+	admin off
+}
+
+{$ASG_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	# The admin console sets its own CSP and framing headers.
+	reverse_proxy api:8000 {
+		# The gateway reads no forwarded headers (uvicorn --no-proxy-headers), so a
+		# client can't spoof its address or scheme through this hop.
+		header_up -X-Forwarded-For
+		header_up -X-Forwarded-Proto
+		header_up -X-Forwarded-Host
+	}
+}

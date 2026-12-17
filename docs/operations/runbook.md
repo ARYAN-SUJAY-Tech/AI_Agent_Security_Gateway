@@ -14,8 +14,10 @@ Background: ADR 0006–0009, `docs/configuration.md`, `docs/migrations.md`.
    `UPSTREAM_ALLOWED_DESTINATIONS` value:
    `python -m app.cli.render_egress_config --output destinations.conf`.
    Compose does this automatically through the `egress-config` service.
-3. Apply migrations as the migration-owner role: `alembic upgrade head`, then
-   check `alembic current` shows `0008_invocation_outcomes (head)`.
+3. Apply migrations as the migration-owner role. Compose (the `migrate`
+   service) and Helm (a pre-upgrade Job) do this automatically; otherwise run
+   `alembic upgrade head`. Then check that `alembic current` shows the latest
+   revision with `(head)`.
 4. Start the application. Startup fails on invalid or unsafe egress settings;
    read the error rather than relaxing settings.
 5. Verify egress enforcement from inside the gateway container:

@@ -1,0 +1,87 @@
+AI Agent Security Gateway License
+Version 1.0
+
+Copyright (c) 2026 Aryan Sujay (the "Licensor"). All rights reserved
+except as granted below.
+
+1. Definitions
+
+   "Software" means the AI Agent Security Gateway source code, container
+   images, Helm charts, documentation and other materials the Licensor makes
+   available under this license, including later versions released under it.
+
+   "You" means the individual or legal entity exercising rights under this
+   license, together with its affiliates (entities that control, are
+   controlled by, or are under common control with it).
+
+   "Organization" means one tenant organization record in an installation of
+   the Software.
+
+   "Active Agent" means an agent identity whose status in the Software is
+   active. The limit applies to the total across all of Your installations.
+
+   "Production Use" means any use other than Non-Production Use.
+
+   "Non-Production Use" means evaluation, development, testing, staging,
+   demonstration, training and research, where the Software does not
+   process live business traffic.
+
+2. Free grant
+
+   Subject to this license, the Licensor grants You a worldwide,
+   non-exclusive, non-transferable, royalty-free license to use, copy and
+   modify the Software:
+
+   (a) for any Non-Production Use, without limit; and
+
+   (b) for Production Use with at most one Organization and at most ten (10)
+       Active Agents in total ("Community Use").
+
+3. Conditions
+
+   (a) Hosted service. You may not provide the Software, or a substantial
+       part of its functionality, to third parties as a hosted or managed
+       service, unless You have a separate written agreement with the
+       Licensor.
+
+   (b) Notices. You must keep this license and all copyright notices in every
+       copy or substantial portion of the Software You distribute. You may
+       distribute the Software, modified or not, only under this license, and
+       only for uses this license allows.
+
+   (c) Limits. You may not remove, disable or work around any license or
+       usage-limit notice in the Software.
+
+4. Commercial license
+
+   Production Use beyond Community Use, or any use not allowed by section 2,
+   requires a commercial license from the Licensor. To obtain one, contact
+   the Licensor at aryan.sujay.office@gmail.com. A commercial
+   license replaces sections 2 and 3 to the extent its written terms say so.
+
+5. Third-party components
+
+   The Software includes and depends on third-party open-source components.
+   Those components remain under their own licenses, and nothing in this
+   license limits Your rights under them.
+
+6. Termination
+
+   If You breach this license, Your rights under it end automatically. If
+   You cure the breach within 30 days of first receiving notice of it from
+   the Licensor, Your rights are reinstated, but only the first time this
+   happens. Sections 5, 7 and 8 survive termination.
+
+7. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+   PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT.
+
+8. Limitation of liability
+
+   TO THE EXTENT PERMITTED BY LAW, THE LICENSOR SHALL NOT BE LIABLE FOR ANY
+   DAMAGES OF ANY KIND ARISING FROM OR RELATED TO THE SOFTWARE OR THIS
+   LICENSE, INCLUDING DIRECT, INDIRECT, SPECIAL, INCIDENTAL OR CONSEQUENTIAL
+   DAMAGES, LOSS OF DATA OR LOSS OF PROFITS, EVEN IF ADVISED OF THEIR
+   POSSIBILITY.

@@ -4,6 +4,10 @@
 Kubernetes, [Deploying with Helm](deploy-kubernetes.md). The web console is
 set up with [Admin console](admin-ui.md).
 
+Licensing: [LICENSE](../LICENSE). Release history: [CHANGELOG](../CHANGELOG.md).
+Vulnerability reports: [SECURITY.md](../SECURITY.md). Contributors:
+[Development notes](development.md).
+
 The Phase 1 design contract is maintained in these documents:
 
 - [Architecture](architecture.md)

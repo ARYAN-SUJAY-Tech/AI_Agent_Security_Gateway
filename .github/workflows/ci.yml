@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:   # the release workflow runs the full suite before publishing
 
 permissions:
   contents: read
@@ -148,8 +149,12 @@ jobs:
       - run: npm run build
       - name: No inline scripts or styles in the build (strict CSP)
         run: |
-          ! grep -E "<script>|<style|style=\"" dist/index.html
-          ! grep -lE "new Function\(|[^A-Za-z_.]eval\(" dist/assets/*.js
+          if grep -E "<script>|<style|style=\"" dist/index.html; then
+            echo "Inline script or style in index.html" >&2; exit 1
+          fi
+          if grep -lE "new Function\(|[^A-Za-z_.]eval\(" dist/assets/*.js; then
+            echo "eval or new Function in the bundle" >&2; exit 1
+          fi
       - name: Dependency audit
         run: npm audit --audit-level=high
 

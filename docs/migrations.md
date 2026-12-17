@@ -1,9 +1,11 @@
 # Migration notes
 
 Alembic is the only schema-change mechanism. Applied revisions are never
-rewritten; every change is a new revision. Apply migrations explicitly with
-`alembic upgrade head`, using the migration-owner role, before starting a
-release.
+rewritten; every change is a new revision. Migrations run as their own step,
+with the migration-owner role, before a release starts:
+- Docker Compose runs them in the one-shot `migrate` service;
+- the Helm chart runs them in a pre-install and pre-upgrade Job;
+- anywhere else, run `alembic upgrade head` yourself.
 
 | Revision | Milestone | Summary |
 |---|---|---|

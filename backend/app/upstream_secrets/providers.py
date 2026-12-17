@@ -137,6 +137,7 @@ class VaultSecretProvider:
             verify=verify,
             trust_env=False,
             follow_redirects=False,
+            proxy=settings.upstream_egress_proxy_url if settings.vault_egress == "proxy" else None,
         )
 
     def _token(self) -> str:

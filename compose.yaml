@@ -12,6 +12,15 @@ x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
 
+# The gateway image. By default it is built from this checkout. To run a
+# published release instead, set ASG_IMAGE (e.g. ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.0.0,
+# or pin @sha256:<digest>) and start with: docker compose pull && docker compose up -d --no-build
+x-gateway-image: &gateway-image
+  image: ${ASG_IMAGE:-ai-agent-security-gateway:local}
+  build:
+    context: .
+    dockerfile: Dockerfile
+
 services:
   postgres:
     <<: *hardening
@@ -33,14 +42,14 @@ services:
 
   egress-config:
     # One-shot: renders the proxy allowlist from the same setting the gateway uses.
-    <<: *hardening
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: [*hardening, *gateway-image]
     network_mode: none
     user: "0:0"
     environment:
       UPSTREAM_ALLOWED_DESTINATIONS: ${UPSTREAM_ALLOWED_DESTINATIONS:-[]}
+      # With VAULT_EGRESS=proxy, the external Vault's origin is allowed too.
+      VAULT_ADDR: ${VAULT_ADDR:-}
+      VAULT_EGRESS: ${VAULT_EGRESS:-direct}
     command:
       - python
       - -m
@@ -66,16 +75,31 @@ services:
       - /tmp:size=16m
     networks: [asg_internal, asg_egress]
 
+  migrate:
+    # One-shot: applies database migrations before the gateway starts.
+    <<: [*hardening, *gateway-image]
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://asg:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/asg
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [asg_internal]
+    read_only: true
+    restart: "no"
+
   api:
-    <<: *hardening
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: [*hardening, *gateway-image]
     restart: unless-stopped
     environment:
       APP_NAME: AI Agent Security Gateway
-      APP_ENV: local
-      LOG_LEVEL: INFO
+      # Set APP_ENV=production for real use: startup then refuses unsafe settings.
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # The host name(s) agents and browsers use, e.g. ["gateway.acme.example"].
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-[]}
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-[]}
+      GOVERNANCE_SEPARATE_APPROVER: ${GOVERNANCE_SEPARATE_APPROVER:-high_risk}
       DATABASE_URL: postgresql+asyncpg://asg:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/asg
       DB_POOL_SIZE: 5
       DB_MAX_OVERFLOW: 5
@@ -105,9 +129,13 @@ services:
       VAULT_ADDR: ${VAULT_ADDR:-}
       VAULT_TOKEN_FILE: ${VAULT_TOKEN_FILE:-}
       VAULT_NAMESPACE: ${VAULT_NAMESPACE:-}
+      # "proxy" for an external Vault: the api has no direct internet route.
+      VAULT_EGRESS: ${VAULT_EGRESS:-direct}
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       egress-proxy:
         condition: service_started
     networks: [asg_internal]

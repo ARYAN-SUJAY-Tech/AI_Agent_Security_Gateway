@@ -28,15 +28,51 @@ You need:
 
 | Where | How |
 |---|---|
-| Single server or evaluation | Docker Compose: `cp .env.example .env`, set `POSTGRES_PASSWORD`, then run `docker compose up --build -d`. Add `-f compose.yaml -f compose.vault.yaml` to include an evaluation Vault (section 5). |
+| Single server | Docker Compose, below. |
 | Kubernetes | Helm chart: [deploy-kubernetes.md](deploy-kubernetes.md) |
 
-Then apply the database migrations (Compose: `docker compose exec api alembic
-upgrade head`; Helm runs them automatically), and check egress enforcement:
+**Docker Compose** (any Linux server with Docker 24 or later):
+
+```bash
+git clone <repository> asg && cd asg
+cp .env.example .env        # then edit: see below
+docker compose up -d --build
+```
+
+In `.env`, set:
+- `POSTGRES_PASSWORD`;
+- for production, also `APP_ENV=production`, `MCP_CURSOR_SECRET`
+  (`openssl rand -hex 32`), and your public host name in
+  `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS`.
+
+Migrations run automatically before the gateway starts, and on every upgrade.
+Without HTTPS, the gateway listens on `127.0.0.1:8000` only.
+
+**HTTPS on a public server.** Point a DNS name at the server, open ports 80
+and 443, set `ASG_DOMAIN` in `.env`, then start with the HTTPS overlay. Caddy
+obtains and renews the certificate automatically.
+
+```bash
+docker compose -f compose.yaml -f compose.tls.yaml up -d --build
+```
+
+To use your own load balancer or reverse proxy instead, forward it to
+`127.0.0.1:8000`.
+
+**Signed release image.** To run a published release instead of building
+from source, set `ASG_IMAGE` and start without building:
+
+```bash
+docker compose pull && docker compose up -d --no-build
+```
+
+Check egress enforcement once the stack is running:
 
 ```bash
 docker compose exec -T api python - < deploy/egress/verify_egress.py   # every line PASS
 ```
+
+The allowed-destination line passes only if that host resolves in DNS.
 
 ## 3. Connect your identity provider (administrators)
 
@@ -106,7 +142,25 @@ The gateway stores only a *reference* to each secret; agents never see the
 value.
 - **Your own Vault (production):** follow the runbook section "Upstream
   credentials". In short: a KV v2 mount, a read-only policy on
-  `secret/data/asg/*`, and a token file for the gateway.
+  `secret/data/asg/*`, and a token file for the gateway. With Compose:
+  1. In `.env`, set `SECRET_PROVIDER=vault`, `VAULT_ADDR=https://...`,
+     `VAULT_TOKEN_FILE=/run/secrets/vault-token` and `VAULT_EGRESS=proxy`.
+     The gateway has no direct internet route, so Vault traffic goes through
+     the egress proxy, which allows exactly that origin.
+  2. Mount the token file in a `compose.override.yaml` next to
+     `compose.yaml`; Compose loads that file automatically:
+
+     ```yaml
+     services:
+       api:
+         volumes:
+           - /etc/asg/vault-token:/run/secrets/vault-token:ro
+     ```
+
+  3. Make the file readable by UID 10001, the gateway's user.
+  4. Vault must have a public address: the egress proxy refuses private
+     ranges. For a Vault on a private network, use Kubernetes, where a
+     NetworkPolicy allows its CIDR directly.
 - **Evaluation Vault (Compose):**
   1. Start it with `docker compose -f compose.yaml -f compose.vault.yaml up --build -d`.
      It initialises itself, stores data persistently and configures the
@@ -172,8 +226,10 @@ Operational alerts are listed in [operations/runbook.md](operations/runbook.md).
 
 - [ ] `APP_ENV=production`. Startup refuses unsafe settings and tells you
       which one.
-- [ ] TLS in front of the gateway. Set `MCP_ALLOWED_HOSTS` and
-      `MCP_ALLOWED_ORIGINS` to your real host and origins.
+- [ ] TLS in front of the gateway (`compose.tls.yaml`, or your own proxy).
+      Set `MCP_ALLOWED_HOSTS` to the host name clients use, e.g.
+      `["gateway.acme.example"]`, and `MCP_ALLOWED_ORIGINS` to
+      `["https://gateway.acme.example"]`.
 - [ ] `MCP_CURSOR_SECRET` is set (32 characters or more) and identical on
       every replica.
 - [ ] Separate database roles: a migration owner, plus a runtime role without

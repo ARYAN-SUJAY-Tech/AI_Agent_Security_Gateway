@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     vault_kv_mount: str = Field(default="secret", pattern=r"^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,99}$")
     vault_ca_cert_file: str | None = Field(default=None, max_length=1000)
     vault_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    # "proxy" sends Vault traffic through the egress proxy, which then allows
+    # exactly VAULT_ADDR's origin. Needed when the gateway has no direct route
+    # (Docker Compose with an external Vault). "direct" suits Kubernetes, where
+    # a NetworkPolicy allows the Vault CIDR.
+    vault_egress: Literal["direct", "proxy"] = "direct"
     # Secret references must live under <prefix>/<organization_id>/ (tenant scoping).
     secret_path_prefix: str = Field(default="asg", pattern=r"^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,99}$")
     secret_cache_ttl_seconds: int = Field(default=60, ge=0, le=600)
@@ -208,6 +213,8 @@ class Settings(BaseSettings):
                 raise ValueError("Set exactly one of VAULT_TOKEN or VAULT_TOKEN_FILE")
             if self.app_env == "production" and self.vault_token is not None:
                 raise ValueError("Production must read the Vault token from VAULT_TOKEN_FILE")
+            if self.vault_egress == "proxy" and self.upstream_egress_proxy_url is None:
+                raise ValueError("VAULT_EGRESS=proxy requires UPSTREAM_EGRESS_PROXY_URL")
 
     @property
     def sqlalchemy_database_url(self) -> str:

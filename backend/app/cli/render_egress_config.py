@@ -4,6 +4,10 @@ The proxy must enforce the same exact ``(scheme, host, port)`` allowlist as
 the gateway, so the rules are generated from ``UPSTREAM_ALLOWED_DESTINATIONS``
 with the gateway's own parser instead of being maintained by hand.
 
+With ``VAULT_EGRESS=proxy``, the origin of ``VAULT_ADDR`` gets one extra
+rule, so the gateway can reach an external Vault only through the proxy. It is
+not added to the gateway's own upstream allowlist, so no tool can target it.
+
 Usage::
 
     UPSTREAM_ALLOWED_DESTINATIONS='["https://mcp.vendor.example"]' \\
@@ -17,6 +21,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from app.mcp_gateway.destinations import Destination, DestinationError, parse_destination_entry
 
@@ -61,6 +66,26 @@ def load_destinations(raw: str, *, allow_plain_http: bool) -> list[Destination]:
     return destinations
 
 
+def vault_destination(
+    vault_addr: str | None, vault_egress: str | None, *, allow_plain_http: bool
+) -> Destination | None:
+    """The Vault origin to allow through the proxy, if Vault traffic uses it."""
+    if (vault_egress or "direct") != "proxy":
+        return None
+    if not vault_addr:
+        raise SystemExit("VAULT_EGRESS=proxy requires VAULT_ADDR")
+    parsed = urlsplit(vault_addr)
+    if parsed.path not in {"", "/"} or parsed.query or parsed.fragment or parsed.username:
+        raise SystemExit("VAULT_ADDR must be a bare origin, e.g. https://vault.example.com:8200")
+    try:
+        destination = parse_destination_entry(f"{parsed.scheme}://{parsed.netloc}")
+    except DestinationError as exc:
+        raise SystemExit(f"Invalid VAULT_ADDR: {exc}") from exc
+    if destination.scheme != "https" and not allow_plain_http:
+        raise SystemExit("VAULT_ADDR must use HTTPS when routed through the egress proxy")
+    return destination
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path, required=True)
@@ -74,6 +99,13 @@ def main(argv: list[str] | None = None) -> int:
         os.environ.get("UPSTREAM_ALLOWED_DESTINATIONS", "[]"),
         allow_plain_http=arguments.allow_plain_http,
     )
+    vault = vault_destination(
+        os.environ.get("VAULT_ADDR"),
+        os.environ.get("VAULT_EGRESS"),
+        allow_plain_http=arguments.allow_plain_http,
+    )
+    if vault is not None and vault not in destinations:
+        destinations.append(vault)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(render(destinations), encoding="utf-8")
     sys.stdout.write(f"Rendered {len(destinations)} egress destination rule(s)\n")

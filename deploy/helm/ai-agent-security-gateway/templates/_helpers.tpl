@@ -42,7 +42,7 @@ app.kubernetes.io/component: egress-proxy
 
 {{- define "asg.validate" -}}
 {{- if not .Values.existingSecret.name -}}{{- fail "existingSecret.name is required (Secret with DATABASE_URL and MCP_CURSOR_SECRET)" -}}{{- end -}}
-{{- if not .Values.gateway.allowedHosts -}}{{- fail "gateway.allowedHosts is required (externally visible host:port)" -}}{{- end -}}
+{{- if not .Values.gateway.allowedHosts -}}{{- fail "gateway.allowedHosts is required (the externally visible host name)" -}}{{- end -}}
 {{- if not .Values.gateway.allowedOrigins -}}{{- fail "gateway.allowedOrigins is required" -}}{{- end -}}
 {{- if and (eq .Values.secrets.provider "vault") (not .Values.secrets.vault.addr) -}}{{- fail "secrets.vault.addr is required when secrets.provider=vault" -}}{{- end -}}
 {{- if not (has .Values.secrets.provider (list "none" "vault")) -}}{{- fail "secrets.provider must be none or vault (development is refused in production)" -}}{{- end -}}

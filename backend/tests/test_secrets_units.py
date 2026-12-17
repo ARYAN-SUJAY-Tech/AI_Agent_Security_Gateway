@@ -549,3 +549,73 @@ def test_plain_http_vault_allowed_only_in_local_and_test():
             vault_token_file="/run/vault/token",
         )
         assert settings.vault_addr == "http://vault:8200"
+
+
+# --- Vault through the egress proxy (Compose with an external Vault) -------------------
+
+
+@pytest.mark.parametrize("egress", ["proxy", "direct"])
+async def test_vault_egress_proxy_routing(tmp_path, egress):
+    """VAULT_ADDR names a host that doesn't resolve, so a read succeeds only via the proxy.
+
+    The fake Vault also plays the forward proxy: a proxied plain-HTTP request
+    arrives in absolute form and is routed by path.
+    """
+    fake = FakeVault()
+    fake.data[f"asg/{ORG}/billing"] = {"token": CANARY}
+    token = tmp_path / "token"
+    token.write_text("vault-token")
+    async with serve(fake.app()) as port:
+        provider = VaultSecretProvider(
+            Settings(
+                app_env="test",
+                secret_provider="vault",
+                vault_addr="http://vault.invalid:8200",
+                vault_token_file=str(token),
+                vault_egress=egress,
+                upstream_egress_proxy_url=f"http://127.0.0.1:{port}",
+            )
+        )
+        try:
+            ref = parse_secret_ref(f"vault:asg/{ORG}/billing#token")
+            if egress == "proxy":
+                assert (await provider.fetch(ref)).get_secret_value() == CANARY
+            else:
+                with pytest.raises(SecretError, match="SECRET_PROVIDER_UNAVAILABLE"):
+                    await provider.fetch(ref)
+        finally:
+            await provider.aclose()
+
+
+def test_vault_egress_proxy_requires_the_proxy():
+    with pytest.raises(
+        ValidationError, match="VAULT_EGRESS=proxy requires UPSTREAM_EGRESS_PROXY_URL"
+    ):
+        Settings(
+            app_env="test",
+            secret_provider="vault",
+            vault_addr="https://vault.example.com",
+            vault_token_file="/run/vault/token",
+            vault_egress="proxy",
+        )
+
+
+def test_egress_rules_allow_exactly_the_vault_origin_when_proxied():
+    from app.cli.render_egress_config import load_destinations, render, vault_destination
+
+    upstreams = load_destinations('["https://mcp.vendor.example"]', allow_plain_http=False)
+    assert (
+        vault_destination("https://vault.acme.example:8200", "direct", allow_plain_http=False)
+        is None
+    )
+    assert (
+        vault_destination("https://vault.acme.example:8200", None, allow_plain_http=False) is None
+    )
+    vault = vault_destination("https://vault.acme.example:8200", "proxy", allow_plain_http=False)
+    assert vault is not None
+    rules = render([*upstreams, vault])
+    assert "dstdomain vault.acme.example" in rules and "port 8200" in rules
+    assert "dstdomain mcp.vendor.example" in rules
+    for bad in ("http://vault.acme.example", "https://vault.acme.example/v1", "", None):
+        with pytest.raises(SystemExit):
+            vault_destination(bad, "proxy", allow_plain_http=False)

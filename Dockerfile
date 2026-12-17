@@ -18,7 +18,11 @@ WORKDIR /srv/asg
 RUN groupadd --system --gid 10001 asg \
     && useradd --system --uid 10001 --gid asg --home-dir /srv/asg --shell /usr/sbin/nologin asg
 
-COPY pyproject.toml README.md constraints.txt ./
+LABEL org.opencontainers.image.title="AI Agent Security Gateway" \
+      org.opencontainers.image.licenses="LicenseRef-ASG-1.0" \
+      org.opencontainers.image.source="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway" \
+      org.opencontainers.image.documentation="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/docs/getting-started.md"
+COPY pyproject.toml README.md LICENSE constraints.txt ./
 COPY alembic.ini ./alembic.ini
 COPY backend ./backend
 COPY --from=admin-ui /ui/dist /srv/asg/admin-ui

@@ -1,9 +1,11 @@
 name: Release
 
-# Push a tag like v0.8.0 to publish:
+# Push a tag like v1.0.0 to publish. The full CI suite runs first; nothing is
+# published unless it passes. Then:
 #   * a multi-arch container image to GHCR, with SBOM and build provenance
 #     attestations, signed keylessly with cosign (Sigstore);
-#   * the Helm chart as an OCI artifact in GHCR.
+#   * the Helm chart as an OCI artifact in GHCR;
+#   * a GitHub Release whose notes are the version's CHANGELOG.md section.
 # Customers pin the image by digest and can verify it with:
 #   cosign verify ghcr.io/<owner>/<repo>@<digest> \
 #     --certificate-identity-regexp 'https://github.com/<owner>/<repo>/.github/workflows/release.yml@refs/tags/v.*' \
@@ -17,10 +19,14 @@ permissions:
   contents: read
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: ci
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write   # create the GitHub Release
       packages: write
       id-token: write   # keyless signing
     steps:
@@ -34,6 +40,16 @@ jobs:
           chart_version="$(grep '^version:' deploy/helm/ai-agent-security-gateway/Chart.yaml | awk '{print $2}')"
           if [ "$chart_version" != "$version" ]; then
             echo "Chart version $chart_version does not match tag $version" >&2
+            exit 1
+          fi
+          python3 scripts/check_versions.py
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" {on=1; next}
+            on && /^## \[/ {exit}
+            on {print}
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "CHANGELOG.md has no section for $version" >&2
             exit 1
           fi
           echo "image=ghcr.io/${repo}" >> "$GITHUB_OUTPUT"
@@ -73,6 +89,20 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm package deploy/helm/ai-agent-security-gateway --destination dist
           helm push "dist/ai-agent-security-gateway-${{ steps.meta.outputs.version }}.tgz" "${{ steps.meta.outputs.charts }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            cat release-notes.md
+            echo
+            echo "### Install"
+            echo "- Image: \`${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}\`"
+            echo "- Helm: \`helm install asg ${{ steps.meta.outputs.charts }}/ai-agent-security-gateway --version ${{ steps.meta.outputs.version }}\`"
+            echo "- Compose: set \`ASG_IMAGE=${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}\` (docs/getting-started.md)"
+          } > release-body.md
+          gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file release-body.md --verify-tag
 
       - name: Summary
         run: |
