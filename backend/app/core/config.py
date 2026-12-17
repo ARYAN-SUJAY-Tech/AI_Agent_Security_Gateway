@@ -88,6 +88,21 @@ class Settings(BaseSettings):
     secret_cache_ttl_seconds: int = Field(default=60, ge=0, le=600)
     secret_cache_max_entries: int = Field(default=1_000, ge=1, le=100_000)
 
+    # Admin web UI (ADR 0012). Served at /admin when built; sign-in uses the
+    # customer's OIDC provider with Authorization Code + PKCE (public client).
+    admin_ui_dist: str | None = Field(default=None, max_length=1000)
+    admin_ui_client_id: str | None = Field(default=None, max_length=255)
+    admin_ui_authority: str | None = Field(default=None, max_length=500)
+    admin_ui_scopes: str = Field(default="openid profile email", max_length=500)
+    # Which token the UI sends to the API: an access token for the gateway API
+    # (Okta, Auth0, Entra ID, Keycloak) or the ID token when access tokens are
+    # opaque or not issued for this API (then ADMIN_OIDC_AUDIENCE = the UI client ID).
+    admin_ui_token: Literal["access_token", "id_token"] = "access_token"
+    # Extra authorization-request parameters, e.g. {"audience": "..."} for Auth0.
+    admin_ui_extra_auth_params: dict[str, str] = Field(default_factory=dict)
+    # Extra identity-provider origins the UI may call (token endpoint on another host).
+    admin_ui_connect_sources: list[str] = Field(default_factory=list)
+
     # Production connectivity (WP8.2).
     upstream_ca_bundle_file: str | None = Field(default=None, max_length=1000)
     upstream_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)

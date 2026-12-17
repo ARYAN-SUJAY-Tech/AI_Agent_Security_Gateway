@@ -80,6 +80,24 @@ app.kubernetes.io/component: egress-proxy
 - name: ADMIN_OIDC_JWKS_URL
   value: {{ .jwksUrl | quote }}
 {{- end }}
+{{- with .Values.adminUi }}
+{{- if .clientId }}
+- name: ADMIN_UI_CLIENT_ID
+  value: {{ .clientId | quote }}
+- name: ADMIN_UI_SCOPES
+  value: {{ .scopes | quote }}
+- name: ADMIN_UI_TOKEN
+  value: {{ .token | quote }}
+- name: ADMIN_UI_EXTRA_AUTH_PARAMS
+  value: {{ .extraAuthParams | toJson | quote }}
+- name: ADMIN_UI_CONNECT_SOURCES
+  value: {{ .connectSources | toJson | quote }}
+{{- if .authority }}
+- name: ADMIN_UI_AUTHORITY
+  value: {{ .authority | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
 - name: SECRET_PROVIDER
   value: {{ .Values.secrets.provider | quote }}
 - name: SECRET_CACHE_TTL_SECONDS

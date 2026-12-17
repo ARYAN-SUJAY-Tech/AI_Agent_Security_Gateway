@@ -1,3 +1,11 @@
+# Admin web UI (ADR 0012): built once here, served by the gateway at /admin.
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS admin-ui
+WORKDIR /ui
+COPY admin-ui/package.json admin-ui/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY admin-ui/ ./
+RUN npm run build
+
 FROM python:3.12.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,6 +21,7 @@ RUN groupadd --system --gid 10001 asg \
 COPY pyproject.toml README.md constraints.txt ./
 COPY alembic.ini ./alembic.ini
 COPY backend ./backend
+COPY --from=admin-ui /ui/dist /srv/asg/admin-ui
 
 RUN python -m pip install --upgrade pip==25.3 \
     && python -m pip install --constraint constraints.txt .

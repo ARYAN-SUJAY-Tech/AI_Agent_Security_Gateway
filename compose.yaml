@@ -92,6 +92,13 @@ services:
       UPSTREAM_ALLOWED_DESTINATIONS: ${UPSTREAM_ALLOWED_DESTINATIONS:-[]}
       UPSTREAM_EGRESS_PROXY_URL: http://egress-proxy:3128
       MCP_CURSOR_SECRET: ${MCP_CURSOR_SECRET:-}
+      # Admin web UI at /admin (ADR 0012): the public OIDC client for browser sign-in.
+      ADMIN_UI_CLIENT_ID: ${ADMIN_UI_CLIENT_ID:-}
+      ADMIN_UI_TOKEN: ${ADMIN_UI_TOKEN:-access_token}
+      ADMIN_UI_AUTHORITY: ${ADMIN_UI_AUTHORITY:-}
+      ADMIN_UI_SCOPES: ${ADMIN_UI_SCOPES:-openid profile email}
+      ADMIN_UI_EXTRA_AUTH_PARAMS: ${ADMIN_UI_EXTRA_AUTH_PARAMS:-{}}
+      ADMIN_UI_CONNECT_SOURCES: ${ADMIN_UI_CONNECT_SOURCES:-[]}
       # Upstream secrets (ADR 0011). For Vault, set SECRET_PROVIDER=vault,
       # VAULT_ADDR, and mount a token file at VAULT_TOKEN_FILE.
       SECRET_PROVIDER: ${SECRET_PROVIDER:-none}

@@ -846,3 +846,16 @@ pattern length.
 | Unbounded audit export | Window of 31 days or less, at most 200,000 rows, explicit truncation marker, `no-store` | `test_audit_export_streams_ndjson_for_a_bounded_window` |
 | Kubernetes egress bypass | NetworkPolicy: the gateway reaches only DNS, the proxy, the database and Vault; the proxy reaches only public addresses on approved ports | chart `networkpolicy.yaml`; CI `helm` job (kubeconform strict, Kubernetes 1.27 and 1.30) |
 | Tampered release image | Keyless cosign signature, SBOM and provenance attestations; chart pins by digest | `.github/workflows/release.yml` |
+
+## Release 0.9 threat-model notes (admin console)
+
+| Threat | Control | Evidence |
+|---|---|---|
+| Script injection through tool descriptions, schemas or arguments | Rendered only as escaped text in an *untrusted* block; no `dangerouslySetInnerHTML`; CSP `script-src 'self'` with no inline code or `eval` | `test_admin_ui_serving.py`; CI `admin-ui` job (bundle check); e2e `Console` asserts zero CSP violations |
+| Token theft by an exfiltrating script | CSP `connect-src` limited to the gateway and the IdP; tokens in per-tab `sessionStorage`; no refresh token in the browser | `test_every_admin_response_is_hardened` and e2e |
+| Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY` | `test_admin_ui_serving.py` |
+| CSRF | No cookies; bearer tokens only | ADR 0012 |
+| Authorization-code interception | Authorization Code + PKCE (S256), public client, exact redirect URI | dev issuer enforces S256; e2e sign-in |
+| UI shows actions the role lacks | The UI only hides buttons; the API re-authorizes every call | e2e `test_auditor_is_read_only_but_sees_everything` |
+| Cross-tenant data in the browser | Organization header checked against membership on every call | e2e `test_other_tenants_records_are_invisible_in_the_browser` |
+| Path traversal in static serving | Resolved path must stay inside the build directory | `test_admin_ui_serving.py` traversal cases |

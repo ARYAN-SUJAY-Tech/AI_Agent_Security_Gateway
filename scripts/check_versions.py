@@ -5,6 +5,7 @@ Run from the repository root: ``python scripts/check_versions.py``.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import tomllib
@@ -29,6 +30,9 @@ def main() -> int:
         ],
         "Chart.yaml version": find(r"^version: (\S+)", chart),
         "Chart.yaml appVersion": find(r'^appVersion: "?([^"\s]+)', chart),
+        "admin-ui/package.json": json.loads((ROOT / "admin-ui/package.json").read_text())[
+            "version"
+        ],
     }
     for source, version in versions.items():
         print(f"{source}: {version}")

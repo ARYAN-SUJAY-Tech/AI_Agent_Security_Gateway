@@ -27,6 +27,20 @@ of truth is `backend/app/core/config.py`.
 | `CREDENTIAL_SECRET_TTL_DAYS` | `90` | |
 | `CREDENTIAL_ROTATION_MAX_OVERLAP_SECONDS` | `3600` | |
 
+## Admin console (ADR 0012)
+
+Provider setup: [admin-ui.md](admin-ui.md).
+
+| Variable | Default | Notes |
+|---|---|---|
+| `ADMIN_UI_CLIENT_ID` | unset | Public (SPA) OIDC client for the console at `/admin`. The console is off until set. |
+| `ADMIN_UI_AUTHORITY` | `ADMIN_OIDC_ISSUER` | Issuer the browser signs in with. |
+| `ADMIN_UI_SCOPES` | `openid profile email` | |
+| `ADMIN_UI_TOKEN` | `access_token` | `access_token` or `id_token`. With `id_token`, `ADMIN_OIDC_AUDIENCE` must equal the client ID. |
+| `ADMIN_UI_EXTRA_AUTH_PARAMS` | `{}` | JSON object, e.g. `{"audience": "..."}` for Auth0. |
+| `ADMIN_UI_CONNECT_SOURCES` | `[]` | JSON list of extra IdP origins allowed by the console's CSP. |
+| `ADMIN_UI_DIST` | image or `admin-ui/dist` | Location of the built console; rarely needed. |
+
 ## MCP ingress (`/mcp`)
 
 | Variable | Default | Notes |

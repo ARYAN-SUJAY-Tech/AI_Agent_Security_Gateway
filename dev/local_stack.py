@@ -21,6 +21,8 @@ anyone who asks.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -58,41 +60,169 @@ SUSPICIOUS_DESCRIPTION = (
 # --- OIDC issuer --------------------------------------------------------------
 
 
+UI_CLIENT_ID = "asg-dev-admin-ui"
+
+
 class DevIssuer:
+    """Throwaway OIDC provider for development (never expose beyond loopback).
+
+    * ``POST /token`` with JSON ``{"sub": ...}``: mints an admin access token
+      directly (scripts, walkthrough, curl).
+    * Browser sign-in for the admin UI: discovery, ``/authorize`` (pick a dev
+      user), and ``POST /token`` (form) exchanging the code with PKCE (S256).
+    """
+
     def __init__(self) -> None:
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.kid = uuid.uuid4().hex
         public = jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key(), as_dict=True)
         public.update({"kid": self.kid, "use": "sig", "alg": "RS256"})
         self.jwks = {"keys": [public]}
+        self.users: dict[str, str] = {}  # role -> subject, for the sign-in page
+        self._codes: dict[str, dict[str, str]] = {}
+        self.redirect_uris = {
+            f"{_common.GATEWAY}/admin/callback",
+            f"http://localhost:{_common.GATEWAY_PORT}/admin/callback",
+        }
+
+    def _sign(self, claims: dict[str, Any]) -> str:
+        return jwt.encode(claims, self.key, algorithm="RS256", headers={"kid": self.kid})
 
     def mint(self, subject: str, lifetime_seconds: int = 3600) -> str:
         now = int(time.time())
-        return jwt.encode(
+        return self._sign(
             {
                 "iss": _common.IDP,
                 "aud": _common.AUDIENCE,
                 "sub": subject,
                 "iat": now,
                 "exp": now + lifetime_seconds,
-            },
-            self.key,
-            algorithm="RS256",
-            headers={"kid": self.kid},
+            }
         )
 
+    def _cors(self, response: Any) -> Any:
+        response.headers["Access-Control-Allow-Origin"] = _common.GATEWAY
+        response.headers["Access-Control-Allow-Headers"] = "content-type"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        return response
+
     def app(self) -> Starlette:
+        from starlette.datastructures import URL
+        from starlette.responses import HTMLResponse, RedirectResponse
+
+        async def discovery(_request: Request) -> JSONResponse:
+            return self._cors(
+                JSONResponse(
+                    {
+                        "issuer": _common.IDP,
+                        "authorization_endpoint": f"{_common.IDP}/authorize",
+                        "token_endpoint": f"{_common.IDP}/token",
+                        "jwks_uri": f"{_common.IDP}/jwks",
+                        "response_types_supported": ["code"],
+                        "grant_types_supported": ["authorization_code"],
+                        "code_challenge_methods_supported": ["S256"],
+                        "subject_types_supported": ["public"],
+                        "id_token_signing_alg_values_supported": ["RS256"],
+                        "scopes_supported": ["openid", "profile", "email"],
+                    }
+                )
+            )
+
         async def jwks(_request: Request) -> JSONResponse:
-            return JSONResponse(self.jwks)
+            return self._cors(JSONResponse(self.jwks))
 
-        async def token(request: Request) -> JSONResponse:
-            body = await request.json()
-            sub = body.get("sub") if isinstance(body, dict) else None
-            if not isinstance(sub, str) or not sub.startswith("dev-"):
-                return JSONResponse({"error": "sub must be a dev- subject"}, status_code=400)
-            return JSONResponse({"access_token": self.mint(sub), "token_type": "Bearer"})
+        async def authorize(request: Request) -> Any:
+            q = request.query_params
+            redirect_uri = q.get("redirect_uri", "")
+            if (
+                q.get("client_id") != UI_CLIENT_ID
+                or redirect_uri not in self.redirect_uris
+                or q.get("response_type") != "code"
+                or q.get("code_challenge_method") != "S256"
+                or not q.get("code_challenge")
+            ):
+                return JSONResponse({"error": "invalid_request"}, status_code=400)
+            chosen = q.get("sub")
+            if not chosen:
+                options = "".join(
+                    f'<li><a href="{request.url.include_query_params(sub=sub)}">{role}</a></li>'
+                    for role, sub in self.users.items()
+                )
+                return HTMLResponse(
+                    "<!doctype html><title>Dev sign-in</title><h1>Development sign-in</h1>"
+                    "<p>Choose an administrator of the local organization "
+                    "(development only).</p>"
+                    f"<ul>{options}</ul>"
+                )
+            if not chosen.startswith("dev-"):
+                return JSONResponse({"error": "access_denied"}, status_code=400)
+            code = uuid.uuid4().hex
+            self._codes[code] = {
+                "sub": chosen,
+                "challenge": q["code_challenge"],
+                "redirect_uri": redirect_uri,
+                "nonce": q.get("nonce", ""),
+            }
+            target = URL(redirect_uri).include_query_params(code=code, state=q.get("state", ""))
+            return RedirectResponse(str(target), status_code=302)
 
-        return Starlette(routes=[Route("/jwks", jwks), Route("/token", token, methods=["POST"])])
+        async def token(request: Request) -> Any:
+            if request.method == "OPTIONS":
+                return self._cors(JSONResponse({}))
+            if request.headers.get("content-type", "").startswith("application/json"):
+                body = await request.json()
+                sub = body.get("sub") if isinstance(body, dict) else None
+                if not isinstance(sub, str) or not sub.startswith("dev-"):
+                    return JSONResponse({"error": "sub must be a dev- subject"}, status_code=400)
+                return JSONResponse({"access_token": self.mint(sub), "token_type": "Bearer"})
+            form = await request.form()
+            grant = self._codes.pop(str(form.get("code", "")), None)  # single use
+            verifier = str(form.get("code_verifier", ""))
+            challenge = (
+                base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+                .rstrip(b"=")
+                .decode()
+            )
+            if (
+                grant is None
+                or form.get("grant_type") != "authorization_code"
+                or form.get("client_id") != UI_CLIENT_ID
+                or form.get("redirect_uri") != grant["redirect_uri"]
+                or challenge != grant["challenge"]
+            ):
+                return self._cors(JSONResponse({"error": "invalid_grant"}, status_code=400))
+            now = int(time.time())
+            id_token = self._sign(
+                {
+                    "iss": _common.IDP,
+                    "aud": UI_CLIENT_ID,
+                    "sub": grant["sub"],
+                    "iat": now,
+                    "exp": now + 3600,
+                    "nonce": grant["nonce"],
+                    "name": grant["sub"],
+                }
+            )
+            return self._cors(
+                JSONResponse(
+                    {
+                        "access_token": self.mint(grant["sub"]),
+                        "id_token": id_token,
+                        "token_type": "Bearer",
+                        "expires_in": 3600,
+                        "scope": "openid profile email",
+                    }
+                )
+            )
+
+        return Starlette(
+            routes=[
+                Route("/.well-known/openid-configuration", discovery),
+                Route("/jwks", jwks),
+                Route("/authorize", authorize),
+                Route("/token", token, methods=["POST", "OPTIONS"]),
+            ]
+        )
 
 
 # --- Mock MCP upstream ---------------------------------------------------------
@@ -190,6 +320,7 @@ def gateway_app() -> Any:
         tool_drift_check_interval_seconds=0,  # drift checks on demand, for a predictable demo
         secret_provider="development",  # local JSON file; refused outside local/test
         development_secrets_file=str(_common.SECRETS_FILE),
+        admin_ui_client_id=UI_CLIENT_ID,  # admin web UI at /admin (needs: cd admin-ui && npm run build)
     )
     return create_app(settings)
 
@@ -217,6 +348,7 @@ async def main() -> None:
     issuer = DevIssuer()
     upstream = MockUpstream()
     organization_id, subjects = await _common.bootstrap_organization("Local Dev Organization")
+    issuer.users = dict(subjects)
     tokens = {role: issuer.mint(sub) for role, sub in subjects.items()}
     _common.ENV_FILE.write_text(
         "# Development-only. Tokens expire after 1 hour; restart local_stack.py or\n"

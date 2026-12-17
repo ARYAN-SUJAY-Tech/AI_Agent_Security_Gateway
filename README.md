@@ -77,6 +77,17 @@ audit persistence before an upstream MCP request is made.
   **Start here: [docs/getting-started.md](docs/getting-started.md)**
   ([Kubernetes](docs/deploy-kubernetes.md)).
 
+- **Release 0.9 — admin console:** a web console at `/admin`, served by the
+  gateway itself.
+  - Covers onboarding, digest-bound approval, agents and grants, the audit
+    trail with export, and the team.
+  - Sign-in with your identity provider (Authorization Code + PKCE, no client
+    secret), under a strict Content Security Policy.
+  - Every action is authorized again by the API.
+
+  Setup: [docs/admin-ui.md](docs/admin-ui.md); design:
+  [ADR 0012](docs/adr/0012-admin-web-ui.md).
+
 ## Requirements
 
 - Python 3.12

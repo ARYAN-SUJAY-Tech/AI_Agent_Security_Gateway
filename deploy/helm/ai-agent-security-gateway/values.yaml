@@ -25,6 +25,16 @@ oidc:
   audience: ""
   jwksUrl: ""
 
+# Admin web UI at /admin (ADR 0012). Register a public (SPA) OIDC client with
+# redirect URI https://<gateway host>/admin/callback and PKCE.
+adminUi:
+  clientId: ""               # empty disables browser sign-in (API still works)
+  authority: ""              # defaults to oidc.issuer (OIDC discovery base)
+  scopes: "openid profile email"
+  token: access_token        # access_token | id_token (when access tokens are not JWTs for this API)
+  extraAuthParams: {}        # e.g. {audience: "https://asg.example.com"} for Auth0
+  connectSources: []         # extra IdP origins if the token endpoint is on another host
+
 # Kubernetes Secret holding DATABASE_URL and MCP_CURSOR_SECRET (>= 32 chars).
 # Create it yourself (or with External Secrets / Vault); the chart never stores secrets.
 existingSecret:

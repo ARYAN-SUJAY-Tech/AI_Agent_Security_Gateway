@@ -1,7 +1,8 @@
 # Engineering documentation
 
 **Operators start with [Getting started](getting-started.md)** and, on
-Kubernetes, [Deploying with Helm](deploy-kubernetes.md).
+Kubernetes, [Deploying with Helm](deploy-kubernetes.md). The web console is
+set up with [Admin console](admin-ui.md).
 
 The Phase 1 design contract is maintained in these documents:
 
@@ -32,3 +33,4 @@ Milestone 7 control plane and tool definition integrity:
 [ADR 0010](adr/0010-control-plane-and-tool-definition-integrity.md).
 Milestone 8 upstream secrets and production connectivity:
 [ADR 0011](adr/0011-upstream-secrets-and-production-connectivity.md).
+Admin web console: [ADR 0012](adr/0012-admin-web-ui.md).

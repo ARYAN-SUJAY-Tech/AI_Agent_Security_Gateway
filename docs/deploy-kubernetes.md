@@ -46,6 +46,8 @@ oidc:
   issuer: "https://acme.okta.com/oauth2/default"
   audience: "api://asg"
   jwksUrl: "https://acme.okta.com/oauth2/default/v1/keys"
+adminUi:
+  clientId: "0oa1example"        # SPA client for the console at /admin (docs/admin-ui.md)
 secrets:
   provider: vault
   vault:
@@ -77,7 +79,7 @@ the allowed hosts or origins, or the Vault address when Vault is selected.
 ## 3. Install
 
 ```bash
-helm install asg oci://ghcr.io/<owner>/charts/ai-agent-security-gateway --version 0.8.0 \
+helm install asg oci://ghcr.io/<owner>/charts/ai-agent-security-gateway --version 0.9.0 \
   -n asg -f values.yaml
 # or from a checkout: helm install asg deploy/helm/ai-agent-security-gateway -n asg -f values.yaml
 kubectl -n asg rollout status deploy/asg-asg

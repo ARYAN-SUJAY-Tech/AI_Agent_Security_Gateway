@@ -46,6 +46,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(grants_router)
     application.include_router(memberships_router)
     application.include_router(audit_router)
+    from app.admin_ui import build_router as build_admin_ui_router
+
+    application.include_router(build_admin_ui_router(resolved_settings))
 
     from app.upstream_secrets.resolver import CredentialResolver
 

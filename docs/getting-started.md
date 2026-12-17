@@ -20,7 +20,7 @@ admins ──(your SSO / OIDC)──────────────► │
 You need:
 - PostgreSQL 15 or later;
 - an OIDC identity provider for administrators (Okta, Microsoft Entra ID,
-  Google, Keycloak, Auth0 and others);
+  Keycloak, Auth0 and others);
 - optionally, HashiCorp Vault for the API keys of the tools the gateway
   calls.
 
@@ -62,6 +62,12 @@ Common values (confirm them in your provider's console):
 Your provider's `/.well-known/openid-configuration` document lists the exact
 `issuer` and `jwks_uri`. Copy them from there.
 
+**Admin console.** To use the web console at `https://<host>/admin`, also
+create a single-page-app client in your provider and set
+`ADMIN_UI_CLIENT_ID`. The steps for each provider are in
+[admin-ui.md](admin-ui.md). Google can't be used directly by the console;
+broker it through Keycloak or Auth0.
+
 ## 4. Create the first owner and your team
 
 Run once, from a gateway container. `--issuer` must equal
@@ -77,7 +83,7 @@ Call the API with the owner's token:
 - send `Authorization: Bearer <token>`;
 - send `X-Organization-ID: <organization id>`; `GET /api/v1/me` returns it.
 
-Then invite the rest of the team:
+Then invite the rest of the team, from the console's **Team** page or the API:
 
 ```http
 POST /api/v1/memberships

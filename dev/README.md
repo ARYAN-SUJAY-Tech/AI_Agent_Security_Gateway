@@ -31,6 +31,12 @@ python dev/local_stack.py
   `GATEWAY`, `ORG`, `UPSTREAM_ENDPOINT` and one token per role, each valid
   for 1 hour.
 
+**Admin console:** build it once (`docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp
+-v $PWD/admin-ui:/app -w /app node:22-alpine sh -c 'npm ci && npm run build'`,
+or `npm ci && npm run build` in `admin-ui/` with Node 22), then open
+`http://127.0.0.1:8100/admin`. The local issuer shows a page where you pick
+the owner, operator or auditor; no password is needed.
+
 To use different ports, set `ASG_DEV_GATEWAY_PORT`, `ASG_DEV_IDP_PORT` and
 `ASG_DEV_UPSTREAM_PORT`.
 
