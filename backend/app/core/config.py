@@ -19,7 +19,7 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
     )
 
-    app_name: str = Field(default="AI Agent Security Gateway", min_length=1, max_length=120)
+    app_name: str = Field(default="ZEVYX", min_length=1, max_length=120)
     app_env: Literal["local", "test", "staging", "production"] = "local"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 

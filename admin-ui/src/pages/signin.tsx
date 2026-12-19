@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 
 import { ApiError, createClient } from "../api";
+import { Logo } from "../brand";
 import { useAuth, type LocalSession } from "../auth";
 
 const client = createClient(async () => "");
@@ -55,7 +56,10 @@ export function LocalSignIn() {
 
   return (
     <main className="centered">
-      <h1>AI Agent Security Gateway</h1>
+      <h1 className="sign-in-title">
+        <Logo />
+      </h1>
+      <p>Sign in to the security gateway for your AI agents.</p>
       <form onSubmit={submit} className="stack">
         {next ? (
           <>

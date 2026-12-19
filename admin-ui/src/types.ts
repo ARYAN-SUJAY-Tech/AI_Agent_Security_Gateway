@@ -165,3 +165,33 @@ export interface DryRun {
   upstream_status: string | null;
   agent_status: string;
 }
+
+export interface Counts {
+  allowed: number;
+  blocked: number;
+  review: number;
+}
+
+export interface SummaryBucket extends Counts {
+  start: string;
+}
+
+export interface RankedCounts extends Counts {
+  id: string | null;
+  name: string | null;
+}
+
+export interface Summary {
+  since: string;
+  until: string;
+  bucket: "hour" | "day";
+  totals: Counts;
+  series: SummaryBucket[];
+  agent_count: number;
+  agents: RankedCounts[];
+  tool_count: number;
+  tools: RankedCounts[];
+  reasons: { code: string | null; count: number }[];
+  executions: Record<string, number>;
+  changes: Record<string, number>;
+}

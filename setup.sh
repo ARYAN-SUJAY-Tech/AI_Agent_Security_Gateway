@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-IMAGE="ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.1.1"
+IMAGE="ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.2.0"
 start=yes
 case "${1:-}" in
   "") ;;
@@ -32,7 +32,7 @@ if [[ $start == yes ]]; then
   docker info >/dev/null 2>&1 || fail "Docker is not running, or you may not use it (try: sudo ./setup.sh)"
 fi
 
-echo "AI Agent Security Gateway setup"
+echo "ZEVYX setup"
 echo
 echo "1. Address. On a public server, enter the domain name that points to it."
 echo "   Leave it empty to use the gateway on this computer only."

@@ -316,7 +316,7 @@ function DryRunSection({ tool }: { tool: Tool }) {
             <dd className="mono">{result.operation}</dd>
             <dt>Resource</dt>
             <dd className="mono">
-              {result.resource_type}: {result.resource_id ?? "—"}
+              {result.resource_type}: {result.resource_id ?? "none"}
             </dd>
             <dt>Arguments</dt>
             <dd>{result.arguments_valid ? "valid" : result.argument_error}</dd>

@@ -212,7 +212,7 @@ class MCPGateway:
 
     def build_server(self) -> Server:
         return Server(
-            "AI Agent Security Gateway",
+            "ZEVYX",
             version=__version__,
             on_list_tools=self.list_tools,
             on_call_tool=self.call_tool,

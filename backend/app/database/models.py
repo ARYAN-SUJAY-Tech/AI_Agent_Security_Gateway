@@ -1,4 +1,4 @@
-"""SQLAlchemy models for the Phase 1 AI Agent Security Gateway schema.
+"""SQLAlchemy models for the ZEVYX schema.
 
 The PostgreSQL database is authoritative for tenant identity, authorization
 configuration, approved tool metadata, policy versions, and audit metadata.

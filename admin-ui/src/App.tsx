@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, RouterProvider, createBrowserRouter, useNavigate } from "react-router-dom";
 
 import { useAuth } from "./auth";
+import { Logo, ThemeButton } from "./brand";
 import { ErrorBanner } from "./components";
 import { LocalSignIn } from "./pages/signin";
 import { AgentDetail, Agents } from "./pages/agents";
 import { Audit } from "./pages/audit";
 import { Overview } from "./pages/overview";
 import { ProposalDetail, Proposals } from "./pages/proposals";
+import { Reports } from "./pages/reports";
 import { Team } from "./pages/team";
 import { ToolDetail, Tools } from "./pages/tools";
 import { UpstreamDetail, Upstreams } from "./pages/upstreams";
@@ -47,8 +49,10 @@ function SignInGate() {
   if (!signedIn) {
     return (
       <main className="centered">
-        <h1>AI Agent Security Gateway</h1>
-        <p>Administrator console. Sign in with your organization&apos;s identity provider.</p>
+        <h1 className="sign-in-title">
+          <Logo />
+        </h1>
+        <p>Sign in to the security gateway for your AI agents with your organization&apos;s identity provider.</p>
         <button type="button" className="primary" onClick={() => void signIn(window.location.pathname)}>
           Sign in
         </button>
@@ -69,7 +73,7 @@ function Layout() {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
-        <div className="brand">ASG Admin</div>
+        <Logo />
         <NavLink to="/" end>
           Overview
         </NavLink>
@@ -77,6 +81,7 @@ function Layout() {
         <NavLink to="/proposals">Proposals</NavLink>
         <NavLink to="/tools">Tools</NavLink>
         <NavLink to="/agents">Agents</NavLink>
+        <NavLink to="/reports">Reports</NavLink>
         <NavLink to="/audit">Audit</NavLink>
         {can.viewTeam(current.role) && <NavLink to="/team">Team</NavLink>}
       </nav>
@@ -105,6 +110,7 @@ function Layout() {
           <span className="badge info" data-testid="role">
             {current.role}
           </span>
+          <ThemeButton />
           <button
             type="button"
             onClick={() => {
@@ -138,6 +144,7 @@ const router = createBrowserRouter(
         { path: "tools/:id", element: <ToolDetail /> },
         { path: "agents", element: <Agents /> },
         { path: "agents/:id", element: <AgentDetail /> },
+        { path: "reports", element: <Reports /> },
         { path: "audit", element: <Audit /> },
         { path: "team", element: <Team /> },
         { path: "*", element: <p>Not found.</p> },

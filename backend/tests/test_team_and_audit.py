@@ -13,6 +13,8 @@ import pytest
 from test_control_plane import Admin, apply_migrations, env, ok, onboard  # noqa: F401
 from test_mcp_interoperability import TEST_DATABASE_URL
 
+from app.database.models import AuditEvent
+
 pytestmark = pytest.mark.skipif(
     not TEST_DATABASE_URL,
     reason="set ASG_TEST_DATABASE_URL to a dedicated PostgreSQL test database",
@@ -225,3 +227,74 @@ async def test_audit_export_streams_ndjson_for_a_bounded_window(env):
         },
     )
     assert blocked.status_code == 403
+
+
+# --- audit summary (Reports page) --------------------------------------------------
+
+
+async def test_audit_summary_counts_decisions_changes_and_quiet_days(env):
+    from test_control_plane import invoke, public_name
+
+    o = await onboard(env)
+    name = await public_name(env, o.owner, o.tool_id)
+    await invoke(env, o.agent_token, name)
+    await invoke(env, o.agent_token, "no.such_tool")
+    now = datetime.now(UTC)
+    async with env.sessions() as session, session.begin():
+        for reason in ("TOOL_QUARANTINED", "NO_MATCHING_ALLOW"):
+            session.add(
+                AuditEvent(
+                    organization_id=o.owner.organization_id,
+                    occurred_at=now - timedelta(days=3),
+                    actor_type="system",
+                    event_type="authorization.decision",
+                    outcome="denied",
+                    reason_code=reason,
+                    correlation_id=uuid.uuid4(),
+                )
+            )
+
+    async def summary(admin: Admin, **params: str):
+        return await env.http.get(
+            f"{env.base}/api/v1/audit-events/summary",
+            params=params,
+            headers={
+                "Authorization": f"Bearer {admin.token}",
+                "X-Organization-ID": str(admin.organization_id),
+            },
+        )
+
+    since = (now - timedelta(days=7)).isoformat()
+    auditor = await env.admin(o.owner.organization_id, "auditor")
+    data = ok(await summary(auditor, since=since))
+    assert data["bucket"] == "day" and len(data["series"]) == 8
+    assert data["totals"] == {"allowed": 1, "blocked": 2, "review": 1}
+    for key, total in data["totals"].items():
+        assert sum(item[key] for item in data["series"]) == total
+        assert sum(item[key] for item in data["agents"]) == total
+        assert sum(item[key] for item in data["tools"]) == total
+    assert data["series"][4]["blocked"] == data["series"][4]["review"] == 1
+    assert {item["name"] for item in data["tools"]} == {name, None}
+    assert data["tool_count"] == 1 and data["agent_count"] == 1
+    assert {item["code"]: item["count"] for item in data["reasons"]} == {
+        "TOOL_UNKNOWN": 1,
+        "TOOL_QUARANTINED": 1,
+        "NO_MATCHING_ALLOW": 1,
+    }
+    assert data["executions"] == {"success": 1}
+    assert data["changes"]["tool.version.approved"] == 1
+
+    day = ok(await summary(auditor, since=(now - timedelta(hours=24)).isoformat()))
+    assert day["bucket"] == "hour" and len(day["series"]) == 25
+    assert day["totals"] == {"allowed": 1, "blocked": 1, "review": 0}
+
+    other = await env.admin(await env.organization(), "owner")
+    empty = ok(await summary(other, since=since))
+    assert empty["totals"] == {"allowed": 0, "blocked": 0, "review": 0}
+    assert empty["agents"] == empty["tools"] == empty["reasons"] == []
+
+    too_wide = await summary(auditor, since=(now - timedelta(days=120)).isoformat())
+    assert too_wide.status_code == 422
+    assert too_wide.json()["detail"]["code"] == "INVALID_SUMMARY_WINDOW"
+    naive = await summary(auditor, since="2026-12-01T00:00:00")
+    assert naive.status_code == 422

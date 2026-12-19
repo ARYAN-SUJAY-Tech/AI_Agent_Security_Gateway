@@ -4,6 +4,34 @@ All notable changes are listed here. Versions follow
 [Semantic Versioning](https://semver.org/). Each section is also the release
 note on GitHub.
 
+## [1.2.0] - 2026-12-19
+
+The product is now called **ZEVYX**.
+
+### Added
+- **Reports.** A new console page charts what was allowed, blocked and held for
+  review over the last 24 hours, 7, 30 or 90 days. It shows the agents and
+  tools involved, why calls were refused, and approvals and grants that
+  changed. Print it or save it as a PDF to share, or download the figures as
+  CSV. Every role can read it.
+- `GET /api/v1/audit-events/summary` returns the same figures. They are counted
+  from the audit trail on each request, so a report always matches it.
+- The Overview page shows the last 7 days as a chart.
+
+### Changed
+- **New name, same product.** AI Agent Security Gateway is now ZEVYX. The
+  repository, container image, Helm chart, settings, metrics and credential
+  prefixes keep their names, so nothing in your setup needs to change (ADR
+  0014).
+- The console has a new design with light and dark themes. It follows your
+  system setting until you choose one.
+- License 1.2 changes only the product's name. The terms are the same as 1.1.
+
+### Upgrading from 1.1
+- No database or settings changes.
+- The MCP server now introduces itself to clients as `ZEVYX`. Change any check
+  that compares that name.
+
 ## [1.1.1] - 2026-12-19
 
 ### Fixed

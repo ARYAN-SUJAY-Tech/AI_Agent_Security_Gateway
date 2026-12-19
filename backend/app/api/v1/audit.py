@@ -4,6 +4,8 @@
 trail with filters and an opaque, tenant- and caller-bound cursor (newest
 first). ``GET /api/v1/audit-events/export`` streams NDJSON for a bounded
 time window, for SIEM ingestion (Splunk, Datadog, Elastic, …).
+``GET /api/v1/audit-events/summary`` counts the same rows for the Reports page
+(ADR 0015): nothing is stored twice, so a report always matches the trail.
 
 Audit rows contain identifiers, codes, digests and hashed resource references
 only; secrets and raw tool arguments/results are never written to audit
@@ -21,13 +23,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import and_, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.auth.admin import require_admin_roles
 from app.auth.principals import AdminPrincipal
 from app.core.config import Settings, get_settings
-from app.database.models import AuditEvent
+from app.database.models import Agent, AuditEvent, Tool
 from app.database.session import get_db_session
 from app.governance.common import READ_ROLES, GovernanceError
 from app.mcp_gateway.cursors import CursorCodec, InvalidCursorError
@@ -37,6 +39,18 @@ router = APIRouter(prefix="/api/v1/audit-events", tags=["audit"])
 MAX_EXPORT_WINDOW = timedelta(days=31)
 MAX_EXPORT_ROWS = 200_000
 EXPORT_BATCH = 1_000
+MAX_SUMMARY_WINDOW = timedelta(days=92)
+HOURLY_UP_TO = timedelta(days=2)
+SUMMARY_TOP = 10
+# A refusal that ends when someone reviews the tool, as opposed to a rule saying no.
+REVIEW_REASON = "TOOL_QUARANTINED"
+REPORTED_CHANGES = (
+    "tool.version.approved",
+    "tool.version.quarantined",
+    "tool.version.revoked",
+    "grant.created",
+    "grant.revoked",
+)
 _codecs: dict[int, CursorCodec] = {}
 
 
@@ -250,3 +264,123 @@ async def export(
             "Cache-Control": "no-store",
         },
     )
+
+
+def _decision_counts() -> tuple[ColumnElement[int], ColumnElement[int], ColumnElement[int]]:
+    """Allowed, blocked and held for review. Every decision is exactly one of them."""
+    allowed = AuditEvent.outcome == "success"
+    review = and_(
+        AuditEvent.outcome != "success",
+        func.coalesce(AuditEvent.reason_code, "") == REVIEW_REASON,
+    )
+    return (
+        func.count().filter(allowed),
+        func.count().filter(
+            AuditEvent.outcome != "success",
+            func.coalesce(AuditEvent.reason_code, "") != REVIEW_REASON,
+        ),
+        func.count().filter(review),
+    )
+
+
+def _counts(allowed: int, blocked: int, review: int) -> dict[str, int]:
+    return {"allowed": allowed, "blocked": blocked, "review": review}
+
+
+@router.get("/summary")
+async def summary(
+    since: datetime,
+    until: datetime | None = None,
+    principal: AdminPrincipal = Depends(require_admin_roles(*READ_ROLES)),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Count decisions and changes in ``[since, until)`` (at most 92 days), in UTC buckets."""
+    start = _aware(since, "since")
+    assert start is not None
+    start = start.astimezone(UTC)
+    end = (_aware(until, "until") or datetime.now(UTC)).astimezone(UTC)
+    if end <= start or end - start > MAX_SUMMARY_WINDOW:
+        raise GovernanceError(422, "INVALID_SUMMARY_WINDOW", max_days=MAX_SUMMARY_WINDOW.days)
+
+    in_window = [
+        AuditEvent.organization_id == principal.organization_id,
+        AuditEvent.occurred_at >= start,
+        AuditEvent.occurred_at < end,
+    ]
+    decisions = [*in_window, AuditEvent.event_type == "authorization.decision"]
+    counts = _decision_counts()
+
+    hourly = end - start <= HOURLY_UP_TO
+    unit, step = ("hour", timedelta(hours=1)) if hourly else ("day", timedelta(days=1))
+    bucket = func.date_trunc(unit, AuditEvent.occurred_at, "UTC").label("bucket")
+    found = {
+        row[0].astimezone(UTC): _counts(*row[1:])
+        for row in await session.execute(select(bucket, *counts).where(*decisions).group_by(bucket))
+    }
+    position = start.replace(minute=0, second=0, microsecond=0)
+    if not hourly:
+        position = position.replace(hour=0)
+    series = []
+    while position < end:  # quiet hours and days are part of the picture
+        series.append({"start": position.isoformat(), **found.get(position, _counts(0, 0, 0))})
+        position += step
+    totals = {
+        key: sum(int(item[key]) for item in found.values())
+        for key in ("allowed", "blocked", "review")
+    }
+
+    async def ranked(key: Any, name: Any, entity: type[Agent] | type[Tool]) -> list[dict[str, Any]]:
+        rows = await session.execute(
+            select(key, name, *counts)
+            .select_from(AuditEvent)
+            .outerjoin(entity, entity.id == key)
+            .where(*decisions)
+            .group_by(key, name)
+            .order_by(func.count().desc(), key)
+            .limit(SUMMARY_TOP)
+        )
+        return [
+            {"id": str(row[0]) if row[0] else None, "name": row[1], **_counts(*row[2:])}
+            for row in rows
+        ]
+
+    agent_count, tool_count = (
+        await session.execute(
+            select(
+                func.count(AuditEvent.agent_id.distinct()),
+                func.count(AuditEvent.tool_id.distinct()),
+            ).where(*decisions)
+        )
+    ).one()
+    reasons = await session.execute(
+        select(AuditEvent.reason_code, func.count())
+        .where(*decisions, AuditEvent.outcome != "success")
+        .group_by(AuditEvent.reason_code)
+        .order_by(func.count().desc(), AuditEvent.reason_code)
+    )
+    executions = await session.execute(
+        select(AuditEvent.outcome, func.count())
+        .where(*in_window, AuditEvent.event_type == "tool.execution")
+        .group_by(AuditEvent.outcome)
+    )
+    changes = await session.execute(
+        select(AuditEvent.event_type, func.count())
+        .where(*in_window, AuditEvent.event_type.in_(REPORTED_CHANGES))
+        .group_by(AuditEvent.event_type)
+    )
+    return {
+        "data": {
+            "since": start.isoformat(),
+            "until": end.isoformat(),
+            "bucket": unit,
+            "totals": totals,
+            "series": series,
+            "agent_count": agent_count,
+            "agents": await ranked(AuditEvent.agent_id, Agent.name, Agent),
+            "tool_count": tool_count,
+            "tools": await ranked(AuditEvent.tool_id, Tool.public_name, Tool),
+            "reasons": [{"code": code, "count": count} for code, count in reasons],
+            "executions": {outcome: count for outcome, count in executions},
+            "changes": {event_type: count for event_type, count in changes},
+        }
+    }

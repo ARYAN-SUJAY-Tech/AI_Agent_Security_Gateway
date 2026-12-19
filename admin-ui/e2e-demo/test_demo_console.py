@@ -75,6 +75,40 @@ def test_invited_member_must_replace_the_temporary_password(page: Page, browser:
     context.close()
 
 
+def test_report_charts_the_demo_calls(page: Page) -> None:
+    sign_in(page, "demo@example.com", "demo-gateway")
+    page.get_by_role("link", name="Reports", exact=True).click()
+    figures = page.locator(".figures")
+    expect(figures).to_contain_text("Allowed")
+    expect(page.locator(".chart path.allowed").first).to_be_visible()
+    expect(page.locator(".chart path.blocked").first).to_be_visible()
+    row = page.get_by_role("row").filter(has_text="billing-assistant")
+    allowed, blocked = row.get_by_role("cell").all_inner_texts()[-3:-1]
+    assert int(allowed) > 0 and int(blocked) > 0
+    expect(page.get_by_text("RESOURCE_SCOPE_MISMATCH")).to_be_visible()
+
+    page.get_by_role("button", name="24 hours").click()
+    expect(page.get_by_role("heading", name="Requests per hour")).to_be_visible()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download CSV").click()
+    lines = download.value.path().read_text().splitlines()
+    assert lines[0] == "start_utc,allowed,blocked,held_for_review" and len(lines) == 25
+
+    page.emulate_media(media="print")  # what "Print or save as PDF" puts on paper
+    expect(page.get_by_role("navigation")).to_be_hidden()
+    expect(page.get_by_role("button", name="Download CSV")).to_be_hidden()
+    expect(page.locator(".chart svg")).to_be_visible()
+
+
+def test_chosen_theme_survives_a_reload(page: Page) -> None:
+    page.emulate_media(color_scheme="light")
+    sign_in(page, "demo@example.com", "demo-gateway")
+    page.get_by_role("button", name="Use dark theme").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+
 def test_audit_explains_the_blocked_call_in_plain_language(page: Page) -> None:
     sign_in(page, "demo@example.com", "demo-gateway")
     page.get_by_role("link", name="Audit", exact=True).click()

@@ -35,7 +35,11 @@ code, pre { font-family: var(--mono); font-variant-ligatures: none; }
 
 .wrap { max-width: 1240px; margin: 0 auto; padding-inline: clamp(20px, 4vw, 48px); }
 h1, h2 { font-stretch: 115%; font-weight: 700; text-wrap: balance; }
-h1 { font-size: clamp(2.5rem, 7.6vw, 6.4rem); line-height: .96; letter-spacing: -.035em; }
+h1 { font-size: clamp(2.1rem, 4.7vw, 3.9rem); line-height: 1.04; letter-spacing: -.03em; }
+/* The cursor is the left edge of the text that is still to come. */
+.rest { color: transparent; border-left: 2px solid var(--ink); margin-left: 1px; padding-left: 1px; animation: blink 1.1s steps(1) infinite; }
+.typing .rest { animation: none; }
+@keyframes blink { 50% { border-color: transparent; } }
 h2 { font-size: clamp(1.8rem, 3.8vw, 3.1rem); line-height: 1.06; letter-spacing: -.028em; max-width: 20ch; }
 h3 { font-size: 1.25rem; line-height: 1.25; font-weight: 650; font-stretch: 108%; text-wrap: balance; }
 section { padding-block: clamp(72px, 10vw, 136px); }
@@ -49,7 +53,7 @@ section + section { border-top: 1px solid var(--line); }
 /* Header */
 header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); }
 header .wrap { display: flex; align-items: center; gap: 30px; min-height: 68px; }
-.brand { display: flex; align-items: center; gap: 12px; margin-right: auto; font-weight: 700; font-stretch: 108%; text-decoration: none; line-height: 1.15; }
+.brand { display: flex; align-items: center; gap: 12px; margin-right: auto; font-size: 1.3rem; font-weight: 750; font-stretch: 118%; letter-spacing: .02em; text-decoration: none; line-height: 1.15; }
 .mark { width: 34px; height: 34px; flex: none; }
 .mark .pass { fill: var(--ok); }
 nav { display: flex; gap: 26px; }
@@ -61,7 +65,7 @@ nav a:hover { text-decoration: underline; text-decoration-color: var(--ok); text
 
 /* Hero and gate */
 .hero { padding-top: clamp(44px, 5.5vw, 76px); padding-bottom: clamp(36px, 4vw, 52px); display: grid; grid-template-columns: 1fr; gap: 32px; }
-.hero h1 { max-width: 15ch; }
+.hero h1 { max-width: 18ch; }
 .hero .intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px 64px; align-items: end; }
 .hero p { font-size: clamp(1.08rem, 1.5vw, 1.3rem); line-height: 1.5; max-width: 54ch; color: var(--soft); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -116,6 +120,15 @@ table { border-collapse: collapse; width: 100%; text-align: left; }
 .change > div + div { border-left: 1px solid var(--line); border-top-color: var(--hold-fill); }
 .change code { display: block; margin-top: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 .change mark { background: var(--hold-fill); color: var(--on-fill); padding-inline: 3px; }
+
+.report { margin-top: 88px; }
+.report img { display: block; width: 100%; height: auto; margin-top: 32px; border: 1px solid var(--line); }
+.report .in-dark, :root[data-theme="dark"] .report .in-light { display: none; }
+:root[data-theme="dark"] .report .in-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .report .in-light { display: none; }
+  :root:not([data-theme="light"]) .report .in-dark { display: block; }
+}
 
 /* Specification */
 .spec { display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(36px, 6vw, 88px); margin-top: 56px; }

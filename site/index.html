@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; media-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
-  <title>AI Agent Security Gateway: permission for every tool call</title>
-  <meta name="description" content="A self-hosted gateway between AI agents and MCP tool servers. It checks every tool call, blocks tools that change after approval, and records every decision.">
+  <title>ZEVYX: the security gateway for AI agents</title>
+  <meta name="description" content="ZEVYX is a self-hosted security gateway between AI agents and MCP tool servers. It checks every tool call, blocks tools that change after approval, and records every decision.">
   <link rel="canonical" href="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="AI Agent Security Gateway">
+  <meta property="og:title" content="ZEVYX: the security gateway for AI agents">
   <meta property="og:description" content="Decide what each AI agent may do with your tools, and see every attempt. Self-hosted, for any MCP client.">
   <meta property="og:url" content="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/">
   <meta property="og:image" content="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/social.png">
@@ -24,7 +24,7 @@
 <body>
 <header>
   <div class="wrap">
-    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 1h5v10h-5zM16 21h5v10h-5zM2 5h10v4H2zM2 23h10v4H2z"/><path class="pass" d="M2 14h28v4H2z"/></svg>AI Agent Security Gateway</a>
+    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 1h5v10h-5zM16 21h5v10h-5zM2 5h10v4H2zM2 23h10v4H2z"/><path class="pass" d="M2 14h28v4H2z"/></svg>ZEVYX</a>
     <nav aria-label="Main"><a href="#how">How it works</a><a href="#try">Try it</a><a href="#plans">Plans</a><a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">GitHub</a></nav>
     <button class="theme" type="button" hidden><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M9 1a8 8 0 0 1 0 16z"/></svg></button>
   </div>
@@ -33,8 +33,9 @@
 <main id="top">
 <div class="wrap hero">
   <h1>Every tool call needs permission</h1>
+  <script src="type.js"></script>
   <div class="intro">
-    <p>This gateway sits between your AI agents and their MCP tools. It checks each call against the rules you set, blocks tools that change after approval, and records every decision. You run it on your own servers.</p>
+    <p>ZEVYX is a security gateway between your AI agents and their MCP tools. It checks each call against the rules you set, blocks tools that change after approval, and records every decision. You run it on your own servers.</p>
     <div class="actions"><a class="button" href="#try">Run the demo</a><a class="button quiet" href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">View the source</a></div>
   </div>
 </div>
@@ -124,6 +125,15 @@ or a YouTube embed from https://www.youtube-nocookie.com/embed/VIDEO_ID -->
       </div>
     </div>
 
+    <figure class="report">
+      <div class="split">
+        <h3>Show it to people who don't read logs</h3>
+        <p class="soft">The console turns the log into a report by day, agent and tool. Print it, save it as a PDF or download the figures. This one uses sample data.</p>
+      </div>
+      <img class="in-light" src="report-light.webp" width="2480" height="1380" loading="lazy" alt="A 30-day report in the ZEVYX console: total requests, how many were allowed, blocked and held for review, and a bar for each day">
+      <img class="in-dark" src="report-dark.webp" width="2480" height="1380" loading="lazy" alt="A 30-day report in the ZEVYX console: total requests, how many were allowed, blocked and held for review, and a bar for each day">
+    </figure>
+
   </div>
 </section>
 
@@ -135,7 +145,7 @@ or a YouTube embed from https://www.youtube-nocookie.com/embed/VIDEO_ID -->
     </div>
     <ol class="path" aria-label="The path of a tool call">
       <li><b>AI agent</b><span>Holds only its own credential</span></li>
-      <li class="here"><b>Gateway</b><span>Identifies, authorizes, records</span></li>
+      <li class="here"><b>ZEVYX</b><span>Identifies, authorizes, records</span></li>
       <li><b>Egress proxy</b><span>Opens approved addresses only</span></li>
       <li><b>Your tool server</b><span>Any MCP server you approve</span></li>
     </ol>
@@ -189,7 +199,7 @@ docker compose -f compose.demo.yaml run --rm demo</pre>
     </ul>
     <div class="split terms">
       <p class="soft">Businesses can run it in production free for 30 days, with no sign-up. These are launch prices, and early subscribers keep them.</p>
-      <div><a class="button" href="mailto:aryan.sujay.office@gmail.com?subject=AI%20Agent%20Security%20Gateway%20plan">Email to subscribe</a><p class="soft">aryan.sujay.office@gmail.com</p></div>
+      <div><a class="button" href="mailto:aryan.sujay.office@gmail.com?subject=ZEVYX%20plan">Email to subscribe</a><p class="soft">aryan.sujay.office@gmail.com</p></div>
     </div>
   </div>
 </section>
@@ -198,7 +208,7 @@ docker compose -f compose.demo.yaml run --rm demo</pre>
   <div class="wrap">
     <h2>Before you install</h2>
     <dl class="faq">
-      <div><dt>Does my data leave my servers?</dt><dd>The gateway sends nothing to us. It contacts only the tool servers you approve and the services you connect, such as your login provider or Vault.</dd></div>
+      <div><dt>Does my data leave my servers?</dt><dd>ZEVYX sends nothing to us. It contacts only the tool servers you approve and the services you connect, such as your login provider or Vault.</dd></div>
       <div><dt>Which agents does it work with?</dt><dd>Any MCP client that supports Streamable HTTP and a bearer token. The console gives you ready-made code for Python, JSON configuration and Claude Code.</dd></div>
       <div><dt>Does it stop prompt injection?</dt><dd>No product can promise that an agent won't be tricked. The gateway limits the damage: a tricked agent still reaches only what you granted.</dd></div>
       <div><dt>Is it open source?</dt><dd>The source is public, and you can read and change it. Business use in production needs a paid plan after the trial. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/LICENSE">Read the license</a></dd></div>

@@ -1,4 +1,4 @@
-AI Agent Security Gateway {{ .Chart.AppVersion }} is deploying as "{{ include "asg.fullname" . }}".
+ZEVYX {{ .Chart.AppVersion }} is deploying as "{{ include "asg.fullname" . }}".
 
 1. Wait for the migration job and pods:
      kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "asg.fullname" . }}

@@ -9,7 +9,7 @@ of truth is `backend/app/core/config.py`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `APP_NAME` | `AI Agent Security Gateway` | |
+| `APP_NAME` | `ZEVYX` | |
 | `APP_ENV` | `local` | `local`, `test`, `staging` or `production`. Production disables the OpenAPI UI and enforces the rules marked **prod** below. |
 | `LOG_LEVEL` | `INFO` | |
 | `DATABASE_URL` | local placeholder | `postgresql+asyncpg://...`. Treated as a secret. |

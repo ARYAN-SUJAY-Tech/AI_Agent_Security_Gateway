@@ -37,5 +37,7 @@ Milestone 7 control plane and tool definition integrity:
 [ADR 0010](adr/0010-control-plane-and-tool-definition-integrity.md).
 Milestone 8 upstream secrets and production connectivity:
 [ADR 0011](adr/0011-upstream-secrets-and-production-connectivity.md).
-Admin web console: [ADR 0012](adr/0012-admin-web-ui.md).
+Admin web console: [ADR 0012](adr/0012-admin-web-ui.md), and its reports:
+[ADR 0015](adr/0015-reports-from-the-audit-trail.md).
+Product name: [ADR 0014](adr/0014-product-name.md).
 Built-in administrator sign-in: [ADR 0013](adr/0013-built-in-admin-sign-in.md).

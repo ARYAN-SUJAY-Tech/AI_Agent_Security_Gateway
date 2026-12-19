@@ -1,19 +1,22 @@
 import { Link } from "react-router-dom";
 
 import { Badge, Empty, ErrorBanner, Section, Time, useLoad, Reason } from "../components";
+import { DecisionsChart, Legend } from "../charts";
+import { rangeStart, total } from "../report";
 import { useSession } from "../session";
-import type { AuditEvent, Page, Proposal, Tool, Upstream } from "../types";
+import type { AuditEvent, Page, Proposal, Summary, Tool, Upstream } from "../types";
 
 export function Overview() {
   const { call, current } = useSession();
   const { data, error } = useLoad(async () => {
-    const [upstreams, tools, pending, recent, quarantined, unknown] = await Promise.all([
+    const [upstreams, tools, pending, recent, quarantined, unknown, week] = await Promise.all([
       call<Page<Upstream>>("GET", "/api/v1/upstream-servers"),
       call<Page<Tool>>("GET", "/api/v1/tools"),
       call<Page<Proposal>>("GET", "/api/v1/tool-proposals?status=pending"),
       call<Page<AuditEvent>>("GET", "/api/v1/audit-events?limit=12"),
       call<Page<AuditEvent>>("GET", "/api/v1/audit-events?event_type=tool.version.quarantined&limit=5"),
       call<Page<AuditEvent>>("GET", "/api/v1/audit-events?event_type=tool.execution&outcome=unknown&limit=5"),
+      call<Summary>("GET", `/api/v1/audit-events/summary?since=${encodeURIComponent(rangeStart(7))}`),
     ]);
     return {
       upstreams: upstreams.data.items,
@@ -22,6 +25,7 @@ export function Overview() {
       recent: recent.data.items,
       quarantined: quarantined.data.items,
       unknown: unknown.data.items,
+      week: week.data,
     };
   }, [current.organization.id]);
 
@@ -63,11 +67,18 @@ export function Overview() {
           <ul>
             {data.quarantined.map((event) => (
               <li key={event.id}>
-                <Time value={event.occurred_at} /> — <Reason code={event.reason_code ?? "quarantined"} />{" "}
+                <Time value={event.occurred_at} />: <Reason code={event.reason_code ?? "quarantined"} />{" "}
                 {event.tool_id && <Link to={`/tools/${event.tool_id}`}>open tool</Link>}
               </li>
             ))}
           </ul>
+        </Section>
+      )}
+
+      {total(data.week.totals) > 0 && (
+        <Section title="Requests in the last 7 days" actions={<Link to="/reports">Open the report →</Link>}>
+          <Legend />
+          <DecisionsChart series={data.week.series} unit={data.week.bucket} />
         </Section>
       )}
 

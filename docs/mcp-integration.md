@@ -1,4 +1,4 @@
-# AI Agent Security Gateway --- MCP Integration Specification
+# ZEVYX --- MCP Integration Specification
 
 **Document:** `mcp-integration.md`\
 **Version:** 1.0\
@@ -11,7 +11,7 @@
 
 ## 1. Purpose
 
-This document defines how the AI Agent Security Gateway (ASG) integrates
+This document defines how ZEVYX (called ASG in this document) integrates
 with the Model Context Protocol (MCP). It specifies the gateway's roles
 as both an MCP server and an MCP client, the request lifecycle,
 authentication boundaries, tool discovery, invocation enforcement,

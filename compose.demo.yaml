@@ -1,4 +1,4 @@
-# See the gateway working in a few minutes. Needs only Docker and this file:
+# See ZEVYX working in a few minutes. Needs only Docker and this file:
 #
 #   docker compose -f compose.demo.yaml run --rm demo            # set up and run
 #   docker compose -f compose.demo.yaml run --rm demo rug-pull   # a tool changes
@@ -10,7 +10,7 @@
 name: asg-demo
 
 x-gateway: &gateway
-  image: ${ASG_IMAGE:-ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.1.1}
+  image: ${ASG_IMAGE:-ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.2.0}
   security_opt: ["no-new-privileges:true"]
   read_only: true
   tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]

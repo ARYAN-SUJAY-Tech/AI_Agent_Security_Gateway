@@ -1,4 +1,4 @@
-# AI Agent Security Gateway --- API Specification
+# ZEVYX --- API Specification
 
 **Document:** `api-specification.md`\
 **Version:** 1.0\
@@ -11,8 +11,8 @@
 
 ## 1. Purpose and API boundaries
 
-This document defines the Phase 1 HTTP control-plane API for the AI
-Agent Security Gateway (ASG), including organization administration,
+This document defines the Phase 1 HTTP control-plane API for
+ZEVYX (called ASG in this document), including organization administration,
 agent registration, credential lifecycle, role and grant administration,
 upstream MCP server registration, tool approval, and operational health
 endpoints.

@@ -1,4 +1,4 @@
-# AI Agent Security Gateway --- Security Model
+# ZEVYX --- Security Model
 
 **Document:** `security-model.md`\
 **Version:** 1.0\
@@ -9,8 +9,8 @@
 
 ## 1. Purpose
 
-This document defines the security model for the AI Agent Security
-Gateway (ASG): how agents are identified and authenticated, how
+This document defines the security model for ZEVYX (called ASG in
+this document): how agents are identified and authenticated, how
 permissions are granted and evaluated, how requests are authorized, how
 credentials are protected, and how security decisions are audited.
 

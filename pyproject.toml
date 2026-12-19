@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-agent-security-gateway"
-version = "1.1.1"
+version = "1.2.0"
 description = "A tenant-aware, policy-enforcing gateway for AI agent tool execution."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
-license = { text = "LicenseRef-ASG-1.1 (source-available; see LICENSE)" }
-authors = [{ name = "AI Agent Security Gateway contributors" }]
+license = { text = "LicenseRef-ZEVYX-1.2 (source-available; see LICENSE)" }
+authors = [{ name = "ZEVYX contributors" }]
 dependencies = [
   "fastapi==0.165.0",
   "uvicorn[standard]==0.38.0",

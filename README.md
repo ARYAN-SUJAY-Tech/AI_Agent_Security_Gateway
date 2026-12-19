@@ -1,10 +1,10 @@
-# AI Agent Security Gateway
+# ZEVYX
 
 [Website](https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/) ·
 [Try it](#try-it-in-a-few-minutes) · [Plans](#plans)
 
-**Control what your AI agents can do with your tools.** A self-hosted gateway
-between AI agents and MCP tool servers. Every tool call is authenticated,
+**Control what your AI agents can do with your tools.** ZEVYX is a self-hosted
+security gateway between AI agents and MCP tool servers. Every tool call is authenticated,
 authorized per resource and recorded in the audit trail before it runs. The
 tools' API keys stay in your Vault, never in the agent.
 
@@ -47,6 +47,8 @@ without tying you to an agent framework.
 - **Multi-tenant teams.** Owners, admins, operators and auditors. Sign in with
   built-in accounts, or with SSO through your OIDC provider (Okta, Entra ID,
   Auth0, Keycloak and others).
+- **Reports.** See what was allowed, blocked and held for review over time, by
+  agent and by tool, then print it, save it as a PDF or download CSV.
 - **Web console** at `/admin`, alongside a complete REST API.
 - **Framework-independent.** Any MCP client that supports Streamable HTTP and
   a bearer token works.
@@ -114,9 +116,12 @@ async with http, Client(streamable_http_client("https://gateway.acme.example/mcp
 - Contributing: [Development notes](docs/development.md)
 - Release history: [CHANGELOG.md](CHANGELOG.md)
 
+Releases before 1.2.0 were called AI Agent Security Gateway. The repository,
+image, chart and setting names have not changed, so upgrades work as before.
+
 ## Plans
 
-Source-available under the [AI Agent Security Gateway License](LICENSE).
+Source-available under the [ZEVYX License](LICENSE).
 Every plan has every feature, and there is no charge per tool call.
 
 | Plan | Active agents | Price |

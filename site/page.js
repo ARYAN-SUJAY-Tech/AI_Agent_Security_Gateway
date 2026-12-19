@@ -47,8 +47,9 @@ for (const button of document.querySelectorAll(".copy")) {
     lanes = main;
     for (let y = 13, i = 10; y < height - 4; y += 13, i++) {
       if (taken.some(([top, bottom]) => y > top && y < bottom)) continue;
-      const n = noise(i);
-      lanes.push({ y, kind: n < 0.5 ? "ok" : n < 0.8 ? "no" : "hold", seed: i });
+      // Background traffic shares the result of the request beside it.
+      const nearest = main.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a));
+      lanes.push({ y, kind: nearest.kind, seed: i });
     }
   }
 

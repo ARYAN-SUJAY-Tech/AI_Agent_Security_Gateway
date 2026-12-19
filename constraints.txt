@@ -1,4 +1,4 @@
-# Dependency lock for the AI Agent Security Gateway (runtime + dev tooling).
+# Dependency lock for ZEVYX (runtime + dev tooling).
 #
 # Every install path uses it as a constraints file so transitive packages are
 # reproducible: Dockerfile (`pip install -c constraints.txt .`) and CI

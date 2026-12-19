@@ -1,7 +1,7 @@
 # Getting started
 
-For the platform or security engineer deploying the AI Agent Security
-Gateway. By the end, an AI agent will call an approved tool through the
+For the platform or security engineer deploying ZEVYX, the AI agent
+security gateway. By the end, an AI agent will call an approved tool through the
 gateway, authorized per resource, with a full audit trail, while the tool's
 API key stays in your Vault.
 

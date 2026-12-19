@@ -226,6 +226,7 @@ def test_denied_call_is_traceable_in_the_console(console) -> None:
     owner.get_by_label("correlation id").fill(correlation)
     owner.get_by_role("button", name="Search").click()
     decision = owner.get_by_role("row", name=re.compile("authorization.decision"))
+    expect(decision).to_have_count(1)  # the search has replaced the unfiltered list
     expect(decision).to_contain_text("denied")
     expect(decision).to_contain_text("NO_MATCHING_ALLOW")
     decision.click()  # expand: links to the agent and tool

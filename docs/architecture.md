@@ -1,4 +1,4 @@
-# AI Agent Security Gateway --- System Architecture
+# ZEVYX --- System Architecture
 
 **Version:** 1.0\
 **Status:** Phase 1 architecture baseline\
@@ -6,7 +6,7 @@
 
 ## 1. Purpose and product principles
 
-The AI Agent Security Gateway (ASG) is a universal,
+ZEVYX (called ASG in this document) is a universal,
 framework-independent security and governance layer between AI agents
 and the tools, APIs, databases, and services they use. It is not limited
 to HR, Finance, DevOps, or any predefined agent category. Organizations

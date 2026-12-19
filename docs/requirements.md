@@ -1,4 +1,4 @@
-# AI Agent Security Gateway --- Product and Engineering Requirements
+# ZEVYX --- Product and Engineering Requirements
 
 **Document:** `requirements.md`\
 **Version:** 1.0\
@@ -12,7 +12,7 @@
 ## 1. Purpose
 
 This document consolidates the product and engineering requirements for
-the AI Agent Security Gateway (ASG). It defines the intended users,
+ZEVYX (called ASG in this document). It defines the intended users,
 product outcomes, scope, functional requirements, non-functional
 requirements, constraints, and measurable Phase 1 acceptance criteria.
 

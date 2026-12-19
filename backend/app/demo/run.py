@@ -296,6 +296,7 @@ async def story(api: Api) -> None:
     print_login()
     title("Then try")
     line("•", "Audit: see who asked for what, and why inv-2 was refused")
+    line("•", "Reports: see the same requests as a chart, ready to print or share")
     line("•", f"Agents → {AGENT}: issue a credential and copy the snippet into your own agent")
     line("•", "See a tool change behind your back and get blocked:")
     line(" ", "docker compose -f compose.demo.yaml run --rm demo rug-pull")

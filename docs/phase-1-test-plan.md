@@ -1,4 +1,4 @@
-# AI Agent Security Gateway --- Phase 1 Test Plan
+# ZEVYX --- Phase 1 Test Plan
 
 **Document:** `phase-1-test-plan.md`\
 **Version:** 1.0\
@@ -13,7 +13,7 @@
 ## 1. Purpose
 
 This document defines the test strategy and release verification plan
-for Phase 1 of the AI Agent Security Gateway (ASG).
+for Phase 1 of ZEVYX (called ASG in this document).
 
 It translates the product requirements and security invariants into test
 layers, test fixtures, concrete scenarios, adversarial cases, and

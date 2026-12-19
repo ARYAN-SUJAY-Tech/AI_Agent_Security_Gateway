@@ -52,7 +52,7 @@ export function ErrorBanner({ error }: { error: unknown }) {
 }
 
 export function Time({ value }: { value: string | null | undefined }) {
-  if (!value) return <span className="muted">—</span>;
+  if (!value) return <span className="muted">None</span>;
   const date = new Date(value);
   return <time dateTime={value} title={value}>{date.toLocaleString()}</time>;
 }
@@ -119,7 +119,7 @@ export function ReasonAction({
     }
   }
   return (
-    <form className="reason-text" onSubmit={submit}>
+    <form className="reason" onSubmit={submit}>
       {confirmText && <p className="warn">{confirmText}</p>}
       <label>
         Reason for {label.toLowerCase()} (recorded in the audit trail)
@@ -161,5 +161,5 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function shortId(id: string | null | undefined): string {
-  return id ? id.slice(0, 8) : "—";
+  return id ? id.slice(0, 8) : "none";
 }

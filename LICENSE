@@ -1,14 +1,16 @@
-AI Agent Security Gateway License
-Version 1.1
+ZEVYX License
+Version 1.2
 
 Copyright (c) 2026 Aryan Sujay (the "Licensor"). All rights reserved
 except as granted below.
 
 1. Definitions
 
-   "Software" means the AI Agent Security Gateway source code, container
-   images, Helm charts, documentation and other materials the Licensor makes
-   available under this license, including later versions released under it.
+   "Software" means ZEVYX, the AI agent security gateway released before
+   version 1.2.0 under the name "AI Agent Security Gateway": its source code,
+   container images, Helm charts, documentation and other materials the
+   Licensor makes available under this license, including later versions
+   released under it.
 
    "You" means the individual or legal entity exercising rights under this
    license, together with its affiliates (entities that control, are
@@ -99,6 +101,7 @@ except as granted below.
 
 9. Earlier versions
 
-   Versions of the Software published under Version 1.0 of this license stay
-   available under that version's terms. This version applies to release
-   1.1.0 and later.
+   Versions of the Software published under Version 1.0 or 1.1 of this license
+   stay available under that version's terms. This version applies to release
+   1.2.0 and later. It changes the name of the Software; the other terms are
+   the same as in Version 1.1.

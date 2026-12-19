@@ -1,4 +1,4 @@
-# Values for the AI Agent Security Gateway chart. See docs/deploy-kubernetes.md.
+# Values for the ZEVYX chart. See docs/deploy-kubernetes.md.
 
 image:
   repository: ghcr.io/aryan-sujay-tech/ai_agent_security_gateway

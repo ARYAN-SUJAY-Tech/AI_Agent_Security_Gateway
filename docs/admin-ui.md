@@ -6,11 +6,25 @@ everything the control-plane API does:
 - review discovered tools, and approve, activate or roll back versions;
 - manage agents, credentials and grants;
 - search and export the audit trail;
+- chart decisions over time, and print or download a report;
 - manage the team.
 
 The console is a client of the same API. Every action is authorized again by
 the gateway, with the signed-in person's role in the selected organization.
 Hidden buttons are a convenience, not the control. Design: [ADR 0012](adr/0012-admin-web-ui.md).
+
+## Reports
+
+**Reports** charts the decisions in the audit trail for the last 24 hours, 7, 30
+or 90 days:
+- **allowed**: the call was permitted;
+- **blocked**: a rule or a missing grant refused it;
+- **held for review**: the tool changed after approval, so calls wait for a
+  person to review it.
+
+Agents and tools list the 10 with the most requests. Days are UTC days. To
+share a report, choose **Print or save as PDF**, or **Download CSV** for the
+figures per day. For the individual events, export them from **Audit**.
 
 ## Built-in accounts (no identity provider)
 

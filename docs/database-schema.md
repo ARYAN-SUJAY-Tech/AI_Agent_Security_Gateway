@@ -1,4 +1,4 @@
-# AI Agent Security Gateway --- Database Schema
+# ZEVYX --- Database Schema
 
 **Document:** `database-schema.md`\
 **Version:** 1.0\
@@ -10,8 +10,7 @@
 
 ## 1. Purpose
 
-This document defines the Phase 1 relational data model for the AI Agent
-Security Gateway (ASG). It is the implementation contract for PostgreSQL
+This document defines the Phase 1 relational data model for ZEVYX (called ASG in this document). It is the implementation contract for PostgreSQL
 tables, relationships, constraints, indexes, and data-lifecycle rules.
 
 The schema supports arbitrary registered agents, organization isolation,
