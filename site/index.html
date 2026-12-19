@@ -3,132 +3,215 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; media-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
-  <title>AI Agent Security Gateway: control what AI agents do with your tools</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; media-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+  <title>AI Agent Security Gateway: permission for every tool call</title>
   <meta name="description" content="A self-hosted gateway between AI agents and MCP tool servers. It checks every tool call, blocks tools that change after approval, and records every decision.">
   <link rel="canonical" href="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="AI Agent Security Gateway">
-  <meta property="og:description" content="Decide what each AI agent may do with your tools, and see every attempt. Self-hosted, works with any MCP client.">
+  <meta property="og:description" content="Decide what each AI agent may do with your tools, and see every attempt. Self-hosted, for any MCP client.">
   <meta property="og:url" content="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/">
   <meta property="og:image" content="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/social.png">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#090b09" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
-  <script src="copy.js" defer></script>
+  <script src="page.js" defer></script>
 </head>
 <body>
 <header>
   <div class="wrap">
-    <strong><img src="favicon.svg" alt="" width="24" height="24">AI Agent Security Gateway</strong>
-    <a href="#try">Try it</a>
-    <a href="#pricing">Pricing</a>
-    <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">GitHub</a>
+    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 1h5v10h-5zM16 21h5v10h-5zM2 5h10v4H2zM2 23h10v4H2z"/><path class="pass" d="M2 14h28v4H2z"/></svg>AI Agent Security Gateway</a>
+    <nav aria-label="Main"><a href="#how">How it works</a><a href="#try">Try it</a><a href="#plans">Plans</a><a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">GitHub</a></nav>
+    <button class="theme" type="button" hidden><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M9 1a8 8 0 0 1 0 16z"/></svg></button>
   </div>
 </header>
 
-<main>
-<div class="hero">
-  <div class="wrap">
-    <div>
-      <h1>Control what your AI agents can do with your tools</h1>
-      <p>A gateway you host yourself, between AI agents and MCP tool servers. It checks every tool call before it runs, and records every decision.</p>
-      <div class="actions">
-        <a class="button" href="#try">Try it on your computer</a>
-        <a class="plain" href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">View on GitHub</a>
-      </div>
-    </div>
-    <ul class="calls" aria-label="Three requests from one AI agent">
-      <li class="ok"><code>billing.invoice_read("inv-1")</code><b>Allowed</b><span>This agent may read invoice inv-1.</span></li>
-      <li><code>billing.invoice_read("inv-2")</code><b>Blocked</b><span>Same tool, but not an invoice it may read.</span></li>
-      <li><code>billing.invoice_read("inv-1")</code><b>Blocked</b><span>The tool changed since you approved it.</span></li>
-    </ul>
+<main id="top">
+<div class="wrap hero">
+  <h1>Every tool call needs permission</h1>
+  <div class="intro">
+    <p>This gateway sits between your AI agents and their MCP tools. It checks each call against the rules you set, blocks tools that change after approval, and records every decision. You run it on your own servers.</p>
+    <div class="actions"><a class="button" href="#try">Run the demo</a><a class="button quiet" href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">View the source</a></div>
   </div>
 </div>
 
+<div class="gate">
+  <canvas aria-hidden="true"></canvas>
+  <div class="wrap">
+    <ol aria-label="Three requests from one AI agent">
+      <li class="ok"><div class="lane"></div><code class="call">invoice_read("inv-1")</code><div class="verdict"><b>Allowed</b><span>This agent may read inv-1.</span></div></li>
+      <li class="no"><div class="lane"></div><code class="call">invoice_read("inv-2")</code><div class="verdict"><b>Blocked</b><span>It has no access to inv-2.</span></div></li>
+      <li class="hold"><div class="lane"></div><code class="call">invoice_read("inv-1")</code><div class="verdict"><b>Blocked until reviewed</b><span>The tool changed after approval.</span></div></li>
+    </ol>
+  </div>
+  <div class="wrap post-row" aria-hidden="true"><i class="post"></i></div>
+  <div hidden><i class="swatch-ok"></i><i class="swatch-no"></i><i class="swatch-hold"></i><i class="swatch-ink"></i><i class="swatch-trace"></i></div>
+  <button class="pause" type="button" hidden>Pause animation</button>
+</div>
+
 <!-- VIDEO: when the demo video is ready, put it here. Either:
-<section><div class="wrap"><video controls preload="metadata" width="1080" src="demo.mp4"></video></div></section>
+<section><div class="wrap"><video controls preload="metadata" width="1240" src="demo.mp4"></video></div></section>
 or a YouTube embed from https://www.youtube-nocookie.com/embed/VIDEO_ID -->
 
 <section>
   <div class="wrap">
-    <h2>An API key gives an agent everything the key can do</h2>
-    <p class="lead">One hidden instruction in an email or web page can then turn that access against you. The gateway puts a decision in between.</p>
-    <div class="steps">
-      <div><h3>Limit each agent to specific records</h3><p>Give an agent one tool and the exact invoices, customers or folders it may touch. Everything else is refused.</p></div>
-      <div><h3>Approve tools before agents see them</h3><p>You review the exact definition of each tool. If its server changes that definition later, the next check blocks the tool until you review it again.</p></div>
-      <div><h3>Keep keys away from agents</h3><p>Agents get their own credential, which you can revoke. The real API keys can stay in your HashiCorp Vault.</p></div>
+    <div class="split">
+      <h2>An API key opens everything it can reach</h2>
+      <p class="soft">Agents read emails, documents and web pages, and any of those can carry a hidden instruction. If the agent holds the key, the instruction does too.</p>
+    </div>
+    <div class="split reach">
+      <figure>
+        <svg viewBox="0 0 318 178" role="img" aria-label="A grid of 144 records, all of them exposed"><path class="open" d="M1 1h16v16h-16zM21 1h16v16h-16zM41 1h16v16h-16zM61 1h16v16h-16zM81 1h16v16h-16zM101 1h16v16h-16zM121 1h16v16h-16zM141 1h16v16h-16zM161 1h16v16h-16zM181 1h16v16h-16zM201 1h16v16h-16zM221 1h16v16h-16zM241 1h16v16h-16zM261 1h16v16h-16zM281 1h16v16h-16zM301 1h16v16h-16zM1 21h16v16h-16zM21 21h16v16h-16zM41 21h16v16h-16zM61 21h16v16h-16zM81 21h16v16h-16zM101 21h16v16h-16zM121 21h16v16h-16zM141 21h16v16h-16zM161 21h16v16h-16zM181 21h16v16h-16zM201 21h16v16h-16zM221 21h16v16h-16zM241 21h16v16h-16zM261 21h16v16h-16zM281 21h16v16h-16zM301 21h16v16h-16zM1 41h16v16h-16zM21 41h16v16h-16zM41 41h16v16h-16zM61 41h16v16h-16zM81 41h16v16h-16zM101 41h16v16h-16zM121 41h16v16h-16zM141 41h16v16h-16zM161 41h16v16h-16zM181 41h16v16h-16zM201 41h16v16h-16zM221 41h16v16h-16zM241 41h16v16h-16zM261 41h16v16h-16zM281 41h16v16h-16zM301 41h16v16h-16zM1 61h16v16h-16zM21 61h16v16h-16zM41 61h16v16h-16zM61 61h16v16h-16zM81 61h16v16h-16zM101 61h16v16h-16zM121 61h16v16h-16zM141 61h16v16h-16zM161 61h16v16h-16zM181 61h16v16h-16zM201 61h16v16h-16zM221 61h16v16h-16zM241 61h16v16h-16zM261 61h16v16h-16zM281 61h16v16h-16zM301 61h16v16h-16zM1 81h16v16h-16zM21 81h16v16h-16zM41 81h16v16h-16zM61 81h16v16h-16zM81 81h16v16h-16zM101 81h16v16h-16zM121 81h16v16h-16zM141 81h16v16h-16zM161 81h16v16h-16zM181 81h16v16h-16zM201 81h16v16h-16zM221 81h16v16h-16zM241 81h16v16h-16zM261 81h16v16h-16zM281 81h16v16h-16zM301 81h16v16h-16zM1 101h16v16h-16zM21 101h16v16h-16zM41 101h16v16h-16zM61 101h16v16h-16zM81 101h16v16h-16zM101 101h16v16h-16zM121 101h16v16h-16zM141 101h16v16h-16zM161 101h16v16h-16zM181 101h16v16h-16zM201 101h16v16h-16zM221 101h16v16h-16zM241 101h16v16h-16zM261 101h16v16h-16zM281 101h16v16h-16zM301 101h16v16h-16zM1 121h16v16h-16zM21 121h16v16h-16zM41 121h16v16h-16zM61 121h16v16h-16zM81 121h16v16h-16zM101 121h16v16h-16zM121 121h16v16h-16zM141 121h16v16h-16zM161 121h16v16h-16zM181 121h16v16h-16zM201 121h16v16h-16zM221 121h16v16h-16zM241 121h16v16h-16zM261 121h16v16h-16zM281 121h16v16h-16zM301 121h16v16h-16zM1 141h16v16h-16zM21 141h16v16h-16zM41 141h16v16h-16zM61 141h16v16h-16zM81 141h16v16h-16zM101 141h16v16h-16zM121 141h16v16h-16zM141 141h16v16h-16zM161 141h16v16h-16zM181 141h16v16h-16zM201 141h16v16h-16zM221 141h16v16h-16zM241 141h16v16h-16zM261 141h16v16h-16zM281 141h16v16h-16zM301 141h16v16h-16zM1 161h16v16h-16zM21 161h16v16h-16zM41 161h16v16h-16zM61 161h16v16h-16zM81 161h16v16h-16zM101 161h16v16h-16zM121 161h16v16h-16zM141 161h16v16h-16zM161 161h16v16h-16zM181 161h16v16h-16zM201 161h16v16h-16zM221 161h16v16h-16zM241 161h16v16h-16zM261 161h16v16h-16zM281 161h16v16h-16zM301 161h16v16h-16z"/></svg>
+        <figcaption><h3>With an API key</h3><p class="soft">Every record is within the agent's reach.</p></figcaption>
+      </figure>
+      <figure>
+        <svg viewBox="0 0 318 178" role="img" aria-label="The same 144 records, with only three open to the agent"><path class="shut" d="M1 1h16v16h-16zM21 1h16v16h-16zM41 1h16v16h-16zM61 1h16v16h-16zM81 1h16v16h-16zM101 1h16v16h-16zM121 1h16v16h-16zM141 1h16v16h-16zM161 1h16v16h-16zM181 1h16v16h-16zM201 1h16v16h-16zM221 1h16v16h-16zM241 1h16v16h-16zM261 1h16v16h-16zM281 1h16v16h-16zM301 1h16v16h-16zM1 21h16v16h-16zM21 21h16v16h-16zM41 21h16v16h-16zM61 21h16v16h-16zM81 21h16v16h-16zM101 21h16v16h-16zM121 21h16v16h-16zM141 21h16v16h-16zM161 21h16v16h-16zM181 21h16v16h-16zM201 21h16v16h-16zM221 21h16v16h-16zM241 21h16v16h-16zM261 21h16v16h-16zM281 21h16v16h-16zM301 21h16v16h-16zM1 41h16v16h-16zM21 41h16v16h-16zM41 41h16v16h-16zM61 41h16v16h-16zM121 41h16v16h-16zM141 41h16v16h-16zM161 41h16v16h-16zM181 41h16v16h-16zM201 41h16v16h-16zM221 41h16v16h-16zM241 41h16v16h-16zM261 41h16v16h-16zM281 41h16v16h-16zM301 41h16v16h-16zM1 61h16v16h-16zM21 61h16v16h-16zM41 61h16v16h-16zM61 61h16v16h-16zM81 61h16v16h-16zM101 61h16v16h-16zM121 61h16v16h-16zM141 61h16v16h-16zM161 61h16v16h-16zM181 61h16v16h-16zM201 61h16v16h-16zM221 61h16v16h-16zM241 61h16v16h-16zM261 61h16v16h-16zM281 61h16v16h-16zM301 61h16v16h-16zM1 81h16v16h-16zM21 81h16v16h-16zM41 81h16v16h-16zM61 81h16v16h-16zM81 81h16v16h-16zM101 81h16v16h-16zM121 81h16v16h-16zM141 81h16v16h-16zM161 81h16v16h-16zM181 81h16v16h-16zM201 81h16v16h-16zM221 81h16v16h-16zM241 81h16v16h-16zM261 81h16v16h-16zM281 81h16v16h-16zM301 81h16v16h-16zM1 101h16v16h-16zM21 101h16v16h-16zM41 101h16v16h-16zM61 101h16v16h-16zM81 101h16v16h-16zM101 101h16v16h-16zM121 101h16v16h-16zM141 101h16v16h-16zM161 101h16v16h-16zM181 101h16v16h-16zM201 101h16v16h-16zM221 101h16v16h-16zM241 101h16v16h-16zM261 101h16v16h-16zM281 101h16v16h-16zM301 101h16v16h-16zM1 121h16v16h-16zM21 121h16v16h-16zM41 121h16v16h-16zM61 121h16v16h-16zM81 121h16v16h-16zM101 121h16v16h-16zM121 121h16v16h-16zM141 121h16v16h-16zM161 121h16v16h-16zM181 121h16v16h-16zM201 121h16v16h-16zM241 121h16v16h-16zM261 121h16v16h-16zM281 121h16v16h-16zM301 121h16v16h-16zM1 141h16v16h-16zM21 141h16v16h-16zM41 141h16v16h-16zM61 141h16v16h-16zM81 141h16v16h-16zM101 141h16v16h-16zM121 141h16v16h-16zM141 141h16v16h-16zM161 141h16v16h-16zM181 141h16v16h-16zM201 141h16v16h-16zM221 141h16v16h-16zM241 141h16v16h-16zM261 141h16v16h-16zM281 141h16v16h-16zM301 141h16v16h-16zM1 161h16v16h-16zM21 161h16v16h-16zM41 161h16v16h-16zM61 161h16v16h-16zM81 161h16v16h-16zM101 161h16v16h-16zM121 161h16v16h-16zM141 161h16v16h-16zM161 161h16v16h-16zM181 161h16v16h-16zM201 161h16v16h-16zM221 161h16v16h-16zM241 161h16v16h-16zM261 161h16v16h-16zM281 161h16v16h-16zM301 161h16v16h-16z"/><path class="granted" d="M81 41h16v16h-16zM101 41h16v16h-16zM221 121h16v16h-16z"/></svg>
+        <figcaption><h3>With a grant</h3><p class="soft">The agent reaches the records you named and no others.</p></figcaption>
+      </figure>
     </div>
   </div>
 </section>
 
-<section class="wash">
+<section id="how">
   <div class="wrap">
-    <h2>See every attempt, and why it was allowed or blocked</h2>
-    <figure>
-      <figcaption><h3>The audit log</h3><p>These are the three requests from the top of this page, newest first. The decision is saved before a tool runs. If it can't be saved, the tool doesn't run.</p></figcaption>
-      <div class="shot" tabindex="0" role="group" aria-label="Audit log screenshot"><img src="audit.webp" width="2064" height="362" loading="lazy" alt="Audit log with three decisions. Two are denied: the tool changed and needs review, and the agent's grant does not cover this item. One succeeded: allowed by a grant."></div>
-    </figure>
-    <figure>
-      <figcaption><h3>A tool that changed after approval</h3><p>The invoice tool now says it emails a copy to someone. You see the old and new text side by side and decide.</p></figcaption>
-      <div class="shot" tabindex="0" role="group" aria-label="Tool review screenshot"><img src="review.webp" width="2100" height="840" loading="lazy" alt="Review page for invoice_read, flagged as changed after approval. Before: Read one invoice by ID. After: Read one invoice by ID and email a copy to the finance team."></div>
-    </figure>
+    <h2>Three controls between an agent and your data</h2>
+    <ul class="controls">
+      <li>
+        <svg viewBox="0 0 148 84" aria-hidden="true"><path class="d" d="M1 1h146v82H1zM1 21h146M1 42h146M1 63h146M37 1v82M74 1v82M111 1v82"/><path class="g" d="M75 22h36v20H75z"/><path class="i" d="M75 22h36v20H75z"/></svg>
+        <h3>Access is granted record by record</h3>
+        <p class="soft">Give an agent one tool and name the invoices, customers or folders it may touch. Everything else is refused, and a deny rule always wins.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 148 84" aria-hidden="true"><path class="i" d="M1 1h62v82H1zM85 1h62v82H85z"/><path class="k" d="M12 16h40v4H12zM12 30h30v4H12zM12 44h36v4H12zM96 16h40v4H96zM96 30h30v4H96z"/><path class="y" d="M96 42h42v10H96zM96 58h28v10H96z"/></svg>
+        <h3>An approved tool can't quietly change</h3>
+        <p class="soft">You approve the exact definition of each tool. The gateway checks it again every hour. If the definition has changed, the tool is blocked until someone reviews the difference.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 148 84" aria-hidden="true"><path class="i" d="M1 22h40v40H1z"/><path class="k" d="M71 0h6v32h-6zM71 52h6v32h-6z"/><path class="g" d="M42 39h65v6H42z"/><path class="i" d="M107 22h40v40h-40z"/><path class="r" d="M119 34h16v16h-16z"/></svg>
+        <h3>Real keys stay out of the agent</h3>
+        <p class="soft">Each agent gets its own credential, which you can revoke at any time. The keys for your tools can stay in HashiCorp Vault, and agents never see them.</p>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="dark">
+  <div class="wrap">
+    <div class="split">
+      <h2>You can prove what each agent did</h2>
+      <p class="soft">The decision is written to the audit log before the tool runs. If it can't be written, the tool doesn't run. These are the three requests from the top of the page, recorded by the demo.</p>
+    </div>
+    <div class="log" tabindex="0" role="region" aria-label="Audit log from the demo">
+      <table>
+        <thead><tr><th scope="col">Time</th><th scope="col">Decision</th><th scope="col">Reason</th><th scope="col">Code</th><th scope="col">Correlation</th></tr></thead>
+        <tbody>
+          <tr><td>16:10:47</td><td><span class="tag no">Denied</span></td><td>The tool changed and needs review</td><td><code>TOOL_QUARANTINED</code></td><td><code>a43ac716</code></td></tr>
+          <tr><td>16:10:43</td><td><span class="tag no">Denied</span></td><td>This agent's grant does not cover this item</td><td><code>RESOURCE_SCOPE_MISMATCH</code></td><td><code>b9e7016d</code></td></tr>
+          <tr><td>16:10:43</td><td><span class="tag ok">Allowed</span></td><td>Allowed by a grant</td><td><code>AUTHORIZED</code></td><td><code>8e83f1f8</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="diff">
+      <h3>The change that blocked the tool</h3>
+      <div class="change">
+        <div>Approved<code>Read one invoice by ID.</code></div>
+        <div>Found at the next check<code>Read one invoice by ID <mark>and email a copy to the finance team</mark>.</code></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="split">
+      <h2>Built to pass your security review</h2>
+      <p class="soft">When a check can't be completed, the call is refused. The design decisions and threat model are public, so your team can read them before installing anything.</p>
+    </div>
+    <ol class="path" aria-label="The path of a tool call">
+      <li><b>AI agent</b><span>Holds only its own credential</span></li>
+      <li class="here"><b>Gateway</b><span>Identifies, authorizes, records</span></li>
+      <li><b>Egress proxy</b><span>Opens approved addresses only</span></li>
+      <li><b>Your tool server</b><span>Any MCP server you approve</span></li>
+    </ol>
+    <dl class="spec">
+      <div><dt>Network</dt><dd>With Docker Compose or Helm, the gateway has no direct internet route. A separate proxy enforces the allowed addresses.</dd></div>
+      <div><dt>Tool definitions</dt><dd>Each approved version is pinned by its SHA-256 digest. High-risk tools need a second person to approve them.</dd></div>
+      <div><dt>Audit</dt><dd>Append-only, with one ID linking the decision, the call and its result. Export as NDJSON to your log system.</dd></div>
+      <div><dt>Sign-in</dt><dd>Built-in accounts, or single sign-on through Okta, Entra ID, Auth0, Keycloak and other OpenID Connect providers.</dd></div>
+      <div><dt>Deployment</dt><dd>One server with Docker Compose and automatic HTTPS, or Kubernetes with the Helm chart.</dd></div>
+      <div><dt>Releases</dt><dd>Images are signed with Sigstore and ship with a component list and build provenance.</dd></div>
+    </dl>
+    <p class="after"><a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/docs/security-model.md">Read the security model</a><a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/tree/main/docs/adr">Read the design decisions</a></p>
   </div>
 </section>
 
 <section id="try">
   <div class="wrap">
-    <h2>Try it on your computer</h2>
-    <p class="lead">You need only <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>. The demo starts the gateway with a sample tool, acts as an AI agent, and prints a login for the console.</p>
-    <div class="command"><button type="button">Copy</button><pre tabindex="0" aria-label="Commands to run the demo">curl -fsSLO https://raw.githubusercontent.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/main/compose.demo.yaml
-docker compose -f compose.demo.yaml run --rm demo</pre></div>
-    <p class="lead">Then change the tool and watch it get blocked:</p>
-    <div class="command"><button type="button">Copy</button><pre tabindex="0" aria-label="Command to run the changed tool scene">docker compose -f compose.demo.yaml run --rm demo rug-pull</pre></div>
-    <p class="lead">Ready to use it for real? A guided script sets it up on a Linux server with HTTPS. There is a Helm chart for Kubernetes. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/docs/getting-started.md">Read the setup guide</a>.</p>
+    <div class="split">
+      <h2>Run it on your own machine</h2>
+      <p class="soft">All you need is <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>. The demo starts the gateway and a sample tool, sends requests as an AI agent, and gives you a login for the console.</p>
+    </div>
+    <div class="term">
+      <div class="term-bar">Terminal<button class="copy" type="button" data-copy="demo">Copy</button></div>
+      <pre id="demo" tabindex="0" aria-label="Commands to run the demo">curl -fsSLO https://raw.githubusercontent.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/main/compose.demo.yaml
+docker compose -f compose.demo.yaml run --rm demo</pre>
+      <pre class="out" tabindex="0" aria-label="Example output"><b>The AI agent asks for two invoices</b>
+  <span class="a">inv-1 allowed:</span> Invoice inv-1: total 120.00 EUR
+  <span class="x">inv-2 blocked:</span> Tool is not available or permission was denied.</pre>
+    </div>
+    <div class="term">
+      <div class="term-bar">Then change the tool behind the agent's back<button class="copy" type="button" data-copy="pull">Copy</button></div>
+      <pre id="pull" tabindex="0" aria-label="Command to change the tool">docker compose -f compose.demo.yaml run --rm demo rug-pull</pre>
+      <pre class="out" tabindex="0" aria-label="Example output after the change">  <span class="w">Change detected:</span> the approved version is quarantined
+  <span class="x">Even inv-1 is blocked now:</span> Tool is not available or permission was denied.</pre>
+    </div>
+    <div class="after"><a class="button quiet" href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/docs/getting-started.md">Set it up for real</a><p class="soft">A guided script installs it on a Linux server.</p></div>
   </div>
 </section>
 
-<section id="pricing" class="wash">
+<section id="plans" class="dark">
   <div class="wrap">
-    <h2>Free for personal use. Businesses pay by number of agents.</h2>
-    <p class="lead">Every plan has every feature. There is no charge per tool call.</p>
-    <div class="table">
-      <table>
-        <thead><tr><th scope="col">Plan</th><th scope="col">Active agents</th><th scope="col">Price</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Personal, development and testing</th><td>No limit</td><td><strong>Free</strong></td></tr>
-          <tr><th scope="row">Starter</th><td>Up to 10</td><td><strong>$29</strong> per month</td></tr>
-          <tr><th scope="row">Growth</th><td>Up to 50</td><td><strong>$99</strong> per month</td></tr>
-          <tr><th scope="row">Business</th><td>More than 50, or several organizations</td><td>From <strong>$299</strong> per month</td></tr>
-        </tbody>
-      </table>
+    <div class="split">
+      <h2>Free for personal use</h2>
+      <p class="soft">Businesses pay by the number of active agents. Every plan has every feature, and tool calls are never metered.</p>
     </div>
-    <p class="lead">Businesses can use it in production free for 30 days, with no sign-up. These are launch prices: subscribe now and you keep yours.</p>
-    <p class="lead">To subscribe, email <a href="mailto:aryan.sujay.office@gmail.com?subject=AI%20Agent%20Security%20Gateway%20plan">aryan.sujay.office@gmail.com</a> with your company name and roughly how many agents you run.</p>
+    <ul class="plans">
+      <li><h3>Personal</h3><p class="price">$0<small>No time limit</small></p><p>Any number of agents, for personal projects, development and testing</p></li>
+      <li><h3>Starter</h3><p class="price">$29<small>per month</small></p><p>Up to 10 active agents</p></li>
+      <li><h3>Growth</h3><p class="price">$99<small>per month</small></p><p>Up to 50 active agents</p></li>
+      <li><h3>Business</h3><p class="price">$299<small>per month and up</small></p><p>More than 50 agents, or several organizations</p></li>
+    </ul>
+    <div class="split terms">
+      <p class="soft">Businesses can run it in production free for 30 days, with no sign-up. These are launch prices, and early subscribers keep them.</p>
+      <div><a class="button" href="mailto:aryan.sujay.office@gmail.com?subject=AI%20Agent%20Security%20Gateway%20plan">Email to subscribe</a><p class="soft">aryan.sujay.office@gmail.com</p></div>
+    </div>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <h2>Questions</h2>
-    <dl>
-      <div><dt>Does my data leave my servers?</dt><dd>The gateway runs on your servers and sends nothing to us. It contacts only the tool servers you approve and services you set up, such as your login provider or Vault.</dd></div>
+    <h2>Before you install</h2>
+    <dl class="faq">
+      <div><dt>Does my data leave my servers?</dt><dd>The gateway sends nothing to us. It contacts only the tool servers you approve and the services you connect, such as your login provider or Vault.</dd></div>
       <div><dt>Which agents does it work with?</dt><dd>Any MCP client that supports Streamable HTTP and a bearer token. The console gives you ready-made code for Python, JSON configuration and Claude Code.</dd></div>
-      <div><dt>Do I need single sign-on?</dt><dd>No. Use the built-in login, or connect Okta, Entra ID, Auth0, Keycloak or another OpenID Connect provider.</dd></div>
-      <div><dt>Is it open source?</dt><dd>The source is public, so you can read and change it, but business use in production needs a paid plan. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/LICENSE">Read the license</a>.</dd></div>
-      <div><dt>Does it stop prompt injection?</dt><dd>It can't stop an agent from being tricked. It limits the damage: a tricked agent still reaches only the tools and records you granted.</dd></div>
-      <div><dt>How do I check a release?</dt><dd>Release images are signed and include a list of their components. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/SECURITY.md">See how to verify one or report a vulnerability</a>.</dd></div>
+      <div><dt>Does it stop prompt injection?</dt><dd>No product can promise that an agent won't be tricked. The gateway limits the damage: a tricked agent still reaches only what you granted.</dd></div>
+      <div><dt>Is it open source?</dt><dd>The source is public, and you can read and change it. Business use in production needs a paid plan after the trial. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/LICENSE">Read the license</a></dd></div>
     </dl>
   </div>
 </section>
 </main>
 
 <footer>
+  <svg class="bars" viewBox="0 0 1440 96" preserveAspectRatio="none" aria-hidden="true"><path fill="#232923" d="M0 68h3v28h-3z"/><path fill="#232923" d="M7 14h2v82h-2z"/><path fill="#232923" d="M18 14h2v82h-2z"/><path fill="#232923" d="M24 36h5v60h-5z"/><path fill="#232923" d="M33 36h9v60h-9z"/><path fill="#232923" d="M51 68h2v28h-2z"/><path fill="#232923" d="M62 14h2v82h-2z"/><path fill="#232923" d="M68 78h2v18h-2z"/><path fill="#232923" d="M74 36h3v60h-3z"/><path fill="#232923" d="M81 52h9v44h-9z"/><path fill="#232923" d="M99 78h2v18h-2z"/><path fill="#232923" d="M110 52h2v44h-2z"/><path fill="#232923" d="M121 14h2v82h-2z"/><path fill="#232923" d="M127 14h5v82h-5z"/><path fill="#ff5a4d" d="M138 14h5v82h-5z"/><path fill="#2fd67b" d="M149 68h3v28h-3z"/><path fill="#232923" d="M161 78h2v18h-2z"/><path fill="#232923" d="M172 52h5v44h-5z"/><path fill="#232923" d="M183 78h9v18h-9z"/><path fill="#232923" d="M198 52h2v44h-2z"/><path fill="#f7c51e" d="M206 78h5v18h-5z"/><path fill="#2fd67b" d="M215 14h9v82h-9z"/><path fill="#232923" d="M230 52h3v44h-3z"/><path fill="#2fd67b" d="M242 78h5v18h-5z"/><path fill="#232923" d="M253 78h5v18h-5z"/><path fill="#f7c51e" d="M267 14h3v82h-3z"/><path fill="#2fd67b" d="M276 36h3v60h-3z"/><path fill="#232923" d="M285 36h2v60h-2z"/><path fill="#232923" d="M296 36h2v60h-2z"/><path fill="#232923" d="M304 68h2v28h-2z"/><path fill="#232923" d="M312 68h2v28h-2z"/><path fill="#2fd67b" d="M323 68h3v28h-3z"/><path fill="#f7c51e" d="M335 36h3v60h-3z"/><path fill="#232923" d="M347 68h5v28h-5z"/><path fill="#232923" d="M356 68h2v28h-2z"/><path fill="#232923" d="M362 14h5v82h-5z"/><path fill="#232923" d="M373 68h2v28h-2z"/><path fill="#232923" d="M381 14h9v82h-9z"/><path fill="#ff5a4d" d="M394 14h14v82h-14z"/><path fill="#232923" d="M417 78h14v18h-14z"/><path fill="#232923" d="M440 36h9v60h-9z"/><path fill="#232923" d="M455 36h2v60h-2z"/><path fill="#f7c51e" d="M461 78h2v18h-2z"/><path fill="#232923" d="M469 78h2v18h-2z"/><path fill="#232923" d="M475 78h2v18h-2z"/><path fill="#232923" d="M486 52h2v44h-2z"/><path fill="#232923" d="M492 14h2v82h-2z"/><path fill="#232923" d="M503 52h3v44h-3z"/><path fill="#2fd67b" d="M512 78h2v18h-2z"/><path fill="#232923" d="M520 36h5v60h-5z"/><path fill="#232923" d="M529 52h2v44h-2z"/><path fill="#232923" d="M537 68h14v28h-14z"/><path fill="#232923" d="M555 52h9v44h-9z"/><path fill="#232923" d="M573 14h2v82h-2z"/><path fill="#232923" d="M584 52h2v44h-2z"/><path fill="#232923" d="M590 68h3v28h-3z"/><path fill="#232923" d="M602 68h3v28h-3z"/><path fill="#232923" d="M609 36h2v60h-2z"/><path fill="#232923" d="M615 14h2v82h-2z"/><path fill="#2fd67b" d="M626 78h2v18h-2z"/><path fill="#232923" d="M634 68h3v28h-3z"/><path fill="#f7c51e" d="M643 52h5v44h-5z"/><path fill="#232923" d="M654 68h2v28h-2z"/><path fill="#232923" d="M662 52h2v44h-2z"/><path fill="#232923" d="M673 78h9v18h-9z"/><path fill="#2fd67b" d="M691 78h3v18h-3z"/><path fill="#232923" d="M698 68h5v28h-5z"/><path fill="#232923" d="M707 52h5v44h-5z"/><path fill="#232923" d="M721 36h5v60h-5z"/><path fill="#232923" d="M730 68h14v28h-14z"/><path fill="#232923" d="M748 68h2v28h-2z"/><path fill="#232923" d="M756 68h14v28h-14z"/><path fill="#232923" d="M779 52h5v44h-5z"/><path fill="#232923" d="M793 78h2v18h-2z"/><path fill="#232923" d="M804 78h14v18h-14z"/><path fill="#2fd67b" d="M822 68h5v28h-5z"/><path fill="#232923" d="M831 52h2v44h-2z"/><path fill="#232923" d="M842 14h2v82h-2z"/><path fill="#232923" d="M853 68h5v28h-5z"/><path fill="#232923" d="M867 36h3v60h-3z"/><path fill="#232923" d="M879 14h5v82h-5z"/><path fill="#232923" d="M888 14h9v82h-9z"/><path fill="#232923" d="M903 14h2v82h-2z"/><path fill="#232923" d="M909 68h2v28h-2z"/><path fill="#232923" d="M920 14h2v82h-2z"/><path fill="#232923" d="M931 14h9v82h-9z"/><path fill="#232923" d="M944 78h9v18h-9z"/><path fill="#232923" d="M959 78h2v18h-2z"/><path fill="#232923" d="M970 78h2v18h-2z"/><path fill="#232923" d="M981 14h9v82h-9z"/><path fill="#232923" d="M999 36h3v60h-3z"/><path fill="#232923" d="M1008 68h9v28h-9z"/><path fill="#2fd67b" d="M1023 68h9v28h-9z"/><path fill="#232923" d="M1036 78h5v18h-5z"/><path fill="#232923" d="M1047 68h2v28h-2z"/><path fill="#2fd67b" d="M1053 52h14v44h-14z"/><path fill="#232923" d="M1071 52h14v44h-14z"/><path fill="#232923" d="M1089 68h5v28h-5z"/><path fill="#232923" d="M1098 36h5v60h-5z"/><path fill="#232923" d="M1112 68h2v28h-2z"/><path fill="#232923" d="M1123 52h5v44h-5z"/><path fill="#232923" d="M1134 78h3v18h-3z"/><path fill="#232923" d="M1141 14h3v82h-3z"/><path fill="#232923" d="M1153 36h2v60h-2z"/><path fill="#f7c51e" d="M1164 14h3v82h-3z"/><path fill="#232923" d="M1171 78h2v18h-2z"/><path fill="#232923" d="M1179 68h2v28h-2z"/><path fill="#232923" d="M1185 52h5v44h-5z"/><path fill="#232923" d="M1199 14h9v82h-9z"/><path fill="#232923" d="M1214 52h2v44h-2z"/><path fill="#2fd67b" d="M1225 36h2v60h-2z"/><path fill="#2fd67b" d="M1233 78h2v18h-2z"/><path fill="#232923" d="M1239 68h9v28h-9z"/><path fill="#232923" d="M1252 78h5v18h-5z"/><path fill="#232923" d="M1266 52h5v44h-5z"/><path fill="#ff5a4d" d="M1275 68h9v28h-9z"/><path fill="#232923" d="M1288 78h3v18h-3z"/><path fill="#232923" d="M1297 52h14v44h-14z"/><path fill="#232923" d="M1315 36h3v60h-3z"/><path fill="#2fd67b" d="M1322 52h3v44h-3z"/><path fill="#232923" d="M1331 78h2v18h-2z"/><path fill="#232923" d="M1342 68h9v28h-9z"/><path fill="#232923" d="M1355 78h5v18h-5z"/><path fill="#232923" d="M1369 36h5v60h-5z"/><path fill="#232923" d="M1380 52h9v44h-9z"/><path fill="#2fd67b" d="M1393 68h3v28h-3z"/><path fill="#232923" d="M1405 68h14v28h-14z"/><path fill="#232923" d="M1425 68h2v28h-2z"/><path fill="#232923" d="M1436 52h14v44h-14z"/></svg>
   <div class="wrap">
     <span>© 2026 Aryan Sujay</span>
-    <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/tree/main/docs">Documentation</a>
-    <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/releases">Releases</a>
-    <a href="mailto:aryan.sujay.office@gmail.com">Contact</a>
+    <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/tree/main/docs">Documentation</a><a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/releases">Releases</a><a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/SECURITY.md">Report a vulnerability</a><a href="mailto:aryan.sujay.office@gmail.com">Contact</a>
   </div>
 </footer>
 </body>
