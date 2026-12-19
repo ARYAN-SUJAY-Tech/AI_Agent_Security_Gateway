@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; media-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+  <title>AI Agent Security Gateway: control what AI agents do with your tools</title>
+  <meta name="description" content="A self-hosted gateway between AI agents and MCP tool servers. It checks every tool call, blocks tools that change after approval, and records every decision.">
+  <link rel="canonical" href="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AI Agent Security Gateway">
+  <meta property="og:description" content="Decide what each AI agent may do with your tools, and see every attempt. Self-hosted, works with any MCP client.">
+  <meta property="og:url" content="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/">
+  <meta property="og:image" content="https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="copy.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <strong><img src="favicon.svg" alt="" width="24" height="24">AI Agent Security Gateway</strong>
+    <a href="#try">Try it</a>
+    <a href="#pricing">Pricing</a>
+    <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">GitHub</a>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Control what your AI agents can do with your tools</h1>
+      <p>A gateway you host yourself, between AI agents and MCP tool servers. It checks every tool call before it runs, and records every decision.</p>
+      <div class="actions">
+        <a class="button" href="#try">Try it on your computer</a>
+        <a class="plain" href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway">View on GitHub</a>
+      </div>
+    </div>
+    <ul class="calls" aria-label="Three requests from one AI agent">
+      <li class="ok"><code>billing.invoice_read("inv-1")</code><b>Allowed</b><span>This agent may read invoice inv-1.</span></li>
+      <li><code>billing.invoice_read("inv-2")</code><b>Blocked</b><span>Same tool, but not an invoice it may read.</span></li>
+      <li><code>billing.invoice_read("inv-1")</code><b>Blocked</b><span>The tool changed since you approved it.</span></li>
+    </ul>
+  </div>
+</div>
+
+<!-- VIDEO: when the demo video is ready, put it here. Either:
+<section><div class="wrap"><video controls preload="metadata" width="1080" src="demo.mp4"></video></div></section>
+or a YouTube embed from https://www.youtube-nocookie.com/embed/VIDEO_ID -->
+
+<section>
+  <div class="wrap">
+    <h2>An API key gives an agent everything the key can do</h2>
+    <p class="lead">One hidden instruction in an email or web page can then turn that access against you. The gateway puts a decision in between.</p>
+    <div class="steps">
+      <div><h3>Limit each agent to specific records</h3><p>Give an agent one tool and the exact invoices, customers or folders it may touch. Everything else is refused.</p></div>
+      <div><h3>Approve tools before agents see them</h3><p>You review the exact definition of each tool. If its server changes that definition later, the next check blocks the tool until you review it again.</p></div>
+      <div><h3>Keep keys away from agents</h3><p>Agents get their own credential, which you can revoke. The real API keys can stay in your HashiCorp Vault.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="wash">
+  <div class="wrap">
+    <h2>See every attempt, and why it was allowed or blocked</h2>
+    <figure>
+      <figcaption><h3>The audit log</h3><p>These are the three requests from the top of this page, newest first. The decision is saved before a tool runs. If it can't be saved, the tool doesn't run.</p></figcaption>
+      <div class="shot" tabindex="0" role="group" aria-label="Audit log screenshot"><img src="audit.webp" width="2064" height="362" loading="lazy" alt="Audit log with three decisions. Two are denied: the tool changed and needs review, and the agent's grant does not cover this item. One succeeded: allowed by a grant."></div>
+    </figure>
+    <figure>
+      <figcaption><h3>A tool that changed after approval</h3><p>The invoice tool now says it emails a copy to someone. You see the old and new text side by side and decide.</p></figcaption>
+      <div class="shot" tabindex="0" role="group" aria-label="Tool review screenshot"><img src="review.webp" width="2100" height="840" loading="lazy" alt="Review page for invoice_read, flagged as changed after approval. Before: Read one invoice by ID. After: Read one invoice by ID and email a copy to the finance team."></div>
+    </figure>
+  </div>
+</section>
+
+<section id="try">
+  <div class="wrap">
+    <h2>Try it on your computer</h2>
+    <p class="lead">You need only <a href="https://docs.docker.com/get-started/get-docker/">Docker</a>. The demo starts the gateway with a sample tool, acts as an AI agent, and prints a login for the console.</p>
+    <div class="command"><button type="button">Copy</button><pre tabindex="0" aria-label="Commands to run the demo">curl -fsSLO https://raw.githubusercontent.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/main/compose.demo.yaml
+docker compose -f compose.demo.yaml run --rm demo</pre></div>
+    <p class="lead">Then change the tool and watch it get blocked:</p>
+    <div class="command"><button type="button">Copy</button><pre tabindex="0" aria-label="Command to run the changed tool scene">docker compose -f compose.demo.yaml run --rm demo rug-pull</pre></div>
+    <p class="lead">Ready to use it for real? A guided script sets it up on a Linux server with HTTPS. There is a Helm chart for Kubernetes. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/docs/getting-started.md">Read the setup guide</a>.</p>
+  </div>
+</section>
+
+<section id="pricing" class="wash">
+  <div class="wrap">
+    <h2>Free for personal use. Businesses pay by number of agents.</h2>
+    <p class="lead">Every plan has every feature. There is no charge per tool call.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Plan</th><th scope="col">Active agents</th><th scope="col">Price</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Personal, development and testing</th><td>No limit</td><td><strong>Free</strong></td></tr>
+          <tr><th scope="row">Starter</th><td>Up to 10</td><td><strong>$29</strong> per month</td></tr>
+          <tr><th scope="row">Growth</th><td>Up to 50</td><td><strong>$99</strong> per month</td></tr>
+          <tr><th scope="row">Business</th><td>More than 50, or several organizations</td><td>From <strong>$299</strong> per month</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lead">Businesses can use it in production free for 30 days, with no sign-up. These are launch prices: subscribe now and you keep yours.</p>
+    <p class="lead">To subscribe, email <a href="mailto:aryan.sujay.office@gmail.com?subject=AI%20Agent%20Security%20Gateway%20plan">aryan.sujay.office@gmail.com</a> with your company name and roughly how many agents you run.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Questions</h2>
+    <dl>
+      <div><dt>Does my data leave my servers?</dt><dd>The gateway runs on your servers and sends nothing to us. It contacts only the tool servers you approve and services you set up, such as your login provider or Vault.</dd></div>
+      <div><dt>Which agents does it work with?</dt><dd>Any MCP client that supports Streamable HTTP and a bearer token. The console gives you ready-made code for Python, JSON configuration and Claude Code.</dd></div>
+      <div><dt>Do I need single sign-on?</dt><dd>No. Use the built-in login, or connect Okta, Entra ID, Auth0, Keycloak or another OpenID Connect provider.</dd></div>
+      <div><dt>Is it open source?</dt><dd>The source is public, so you can read and change it, but business use in production needs a paid plan. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/LICENSE">Read the license</a>.</dd></div>
+      <div><dt>Does it stop prompt injection?</dt><dd>It can't stop an agent from being tricked. It limits the damage: a tricked agent still reaches only the tools and records you granted.</dd></div>
+      <div><dt>How do I check a release?</dt><dd>Release images are signed and include a list of their components. <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/SECURITY.md">See how to verify one or report a vulnerability</a>.</dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Aryan Sujay</span>
+    <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/tree/main/docs">Documentation</a>
+    <a href="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/releases">Releases</a>
+    <a href="mailto:aryan.sujay.office@gmail.com">Contact</a>
+  </div>
+</footer>
+</body>
+</html>

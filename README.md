@@ -1,5 +1,8 @@
 # AI Agent Security Gateway
 
+[Website](https://aryan-sujay-tech.github.io/AI_Agent_Security_Gateway/) ·
+[Try it](#try-it-in-a-few-minutes) · [Plans](#plans)
+
 **Control what your AI agents can do with your tools.** A self-hosted gateway
 between AI agents and MCP tool servers. Every tool call is authenticated,
 authorized per resource and recorded in the audit trail before it runs. The
