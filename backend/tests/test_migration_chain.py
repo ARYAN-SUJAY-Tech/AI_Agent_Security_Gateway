@@ -36,6 +36,7 @@ def test_phase_one_migration_chain_is_complete_and_ordered() -> None:
         "0008_invocation_outcomes_and_active_versions.py",
         "0009_tool_governance.py",
         "0010_upstream_credentials.py",
+        "0011_local_admin_login.py",
     ]
 
     actual = sorted(path.name for path in versions.glob("*.py"))
@@ -78,6 +79,10 @@ def test_phase_one_migration_chain_is_complete_and_ordered() -> None:
         "0010_upstream_credentials.py": (
             "0010_upstream_credentials",
             "0009_tool_governance",
+        ),
+        "0011_local_admin_login.py": (
+            "0011_local_admin_login",
+            "0010_upstream_credentials",
         ),
     }
 

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Badge, Empty, ErrorBanner, ReasonAction, Section, Time, useLoad } from "../components";
+import { ConnectGuide } from "../connect";
 import { can } from "../roles";
 import { useSession } from "../session";
 import type { Agent, AgentCredential, Grant, IssuedCredential } from "../types";
@@ -179,9 +180,10 @@ export function AgentDetail() {
                 the agent as the bearer token for <code>{window.location.origin}/mcp/</code>.
               </p>
               <input readOnly className="mono" value={issued.client_secret} onFocus={(e) => e.target.select()} />
+              <ConnectGuide url={`${window.location.origin}/mcp/`} token={issued.client_secret} />
               <div className="row">
                 <button type="button" onClick={() => void navigator.clipboard.writeText(issued.client_secret)}>
-                  Copy
+                  Copy credential
                 </button>
                 <button type="button" onClick={() => setIssued(null)}>
                   I stored it

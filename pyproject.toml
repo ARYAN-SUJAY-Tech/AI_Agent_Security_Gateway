@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-agent-security-gateway"
-version = "1.0.0"
+version = "1.1.0"
 description = "A tenant-aware, policy-enforcing gateway for AI agent tool execution."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
-license = { text = "LicenseRef-ASG-1.0 (source-available; see LICENSE)" }
+license = { text = "LicenseRef-ASG-1.1 (source-available; see LICENSE)" }
 authors = [{ name = "AI Agent Security Gateway contributors" }]
 dependencies = [
   "fastapi==0.165.0",

@@ -88,6 +88,7 @@ def test_ui_configuration_contains_no_secrets(dist):
     )
     assert body == {
         "configured": True,
+        "mode": "oidc",
         "authority": "https://idp.example.com/oauth2/default",
         "client_id": "asg-admin-ui",
         "scope": "openid profile email",
@@ -95,6 +96,12 @@ def test_ui_configuration_contains_no_secrets(dist):
         "extra_query_params": {"audience": "api://asg"},
         "redirect_path": "/admin/callback",
     }
+
+
+def test_local_sign_in_needs_no_identity_provider(dist):
+    response = client(dist, admin_login="local").get("/admin/config.json")
+    assert response.json() == {"configured": True, "mode": "local"}
+    assert "connect-src 'self';" in response.headers["content-security-policy"]
 
 
 def test_unconfigured_ui_explains_itself(dist):

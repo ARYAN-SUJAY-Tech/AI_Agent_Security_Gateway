@@ -46,13 +46,18 @@ def _origin(url: str | None) -> str | None:
 
 
 def content_security_policy(settings: Settings) -> str:
-    identity_origins = sorted(
-        {
-            origin
-            for origin in [_origin(settings.admin_ui_authority or settings.admin_oidc_issuer)]
-            + [_origin(source) for source in settings.admin_ui_connect_sources]
-            if origin
-        }
+    # Built-in sign-in talks only to the gateway itself.
+    identity_origins = (
+        []
+        if settings.admin_login == "local"
+        else sorted(
+            {
+                origin
+                for origin in [_origin(settings.admin_ui_authority or settings.admin_oidc_issuer)]
+                + [_origin(source) for source in settings.admin_ui_connect_sources]
+                if origin
+            }
+        )
     )
     connect = " ".join(["'self'", *identity_origins])
     return (
@@ -90,6 +95,12 @@ def build_router(settings: Settings) -> APIRouter:
 
     @router.api_route("/admin/config.json", methods=["GET", "HEAD"])
     async def ui_config() -> Response:
+        if settings.admin_login == "local":
+            return respond(
+                JSONResponse(
+                    {"configured": True, "mode": "local"}, headers={"Cache-Control": "no-store"}
+                )
+            )
         authority = settings.admin_ui_authority or settings.admin_oidc_issuer
         if not settings.admin_ui_client_id or not authority:
             return respond(
@@ -97,7 +108,7 @@ def build_router(settings: Settings) -> APIRouter:
                     {
                         "configured": False,
                         "code": "ADMIN_UI_NOT_CONFIGURED",
-                        "hint": "Set ADMIN_OIDC_* and ADMIN_UI_CLIENT_ID",
+                        "hint": "Set ADMIN_LOGIN=local, or ADMIN_OIDC_* and ADMIN_UI_CLIENT_ID",
                     },
                     status_code=503,
                     headers={"Cache-Control": "no-store"},
@@ -105,6 +116,7 @@ def build_router(settings: Settings) -> APIRouter:
             )
         body: dict[str, Any] = {
             "configured": True,
+            "mode": "oidc",
             "authority": authority,
             "client_id": settings.admin_ui_client_id,
             "scope": settings.admin_ui_scopes,

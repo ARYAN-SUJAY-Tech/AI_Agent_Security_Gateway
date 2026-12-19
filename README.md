@@ -8,7 +8,7 @@ tools' API keys stay in your Vault, never in the agent.
 ```
 AI agents ──(MCP + agent credential)──► Gateway ──► egress proxy ──► approved MCP servers
                                            │                          (credentials from your Vault)
-admins ──(your SSO, web console)─────────► │
+admins ──(web console, SSO optional)─────► │
                                            └── PostgreSQL (configuration + append-only audit)
 ```
 
@@ -41,30 +41,54 @@ without tying you to an agent framework.
   never see them.
 - **Enforced egress.** The gateway can reach only approved destinations,
   enforced at the network layer by a dedicated proxy.
-- **Multi-tenant teams.** Owners, admins, operators and auditors, with SSO
-  through your OIDC provider (Okta, Entra ID, Auth0, Keycloak and others).
+- **Multi-tenant teams.** Owners, admins, operators and auditors. Sign in with
+  built-in accounts, or with SSO through your OIDC provider (Okta, Entra ID,
+  Auth0, Keycloak and others).
 - **Web console** at `/admin`, alongside a complete REST API.
 - **Framework-independent.** Any MCP client that supports Streamable HTTP and
   a bearer token works.
 
-## Get started
+## Try it in a few minutes
 
-| | |
-|---|---|
-| **Try it on your laptop** (built-in test identity provider and mock tools) | [dev/README.md](dev/README.md) |
-| **Deploy on a server** (Docker Compose, automatic HTTPS) | [docs/getting-started.md](docs/getting-started.md) |
-| **Deploy on Kubernetes** (Helm, NetworkPolicy, signed images) | [docs/deploy-kubernetes.md](docs/deploy-kubernetes.md) |
-| **Set up the admin console** with your SSO | [docs/admin-ui.md](docs/admin-ui.md) |
+You need only [Docker](https://docs.docker.com/get-started/get-docker/):
 
-On a server, in short:
+```bash
+curl -fsSLO https://raw.githubusercontent.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/main/compose.demo.yaml
+docker compose -f compose.demo.yaml run --rm demo
+```
+
+It starts the gateway with a sample tool server, then acts as an AI agent: one
+invoice is allowed, another is blocked. It prints a login for the web console.
+Then see a tool change after approval, and get blocked:
+
+```bash
+docker compose -f compose.demo.yaml run --rm demo rug-pull
+docker compose -f compose.demo.yaml down -v      # remove everything
+```
+
+The demo listens on your computer only, and its login is public: never use it
+for real data.
+
+## Set it up for real
+
+On a Linux server with Docker, one script asks for your domain, tool servers
+and email, then starts the gateway with HTTPS. You don't need an identity
+provider.
 
 ```bash
 git clone https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway.git asg && cd asg
-cp .env.example .env            # set POSTGRES_PASSWORD, APP_ENV, MCP_CURSOR_SECRET, your domain
-docker compose -f compose.yaml -f compose.tls.yaml up -d --build
+./setup.sh
 ```
 
-Connect an agent with any MCP client:
+| | |
+|---|---|
+| **Deploy on a server** (Docker Compose, automatic HTTPS) | [docs/getting-started.md](docs/getting-started.md) |
+| **Deploy on Kubernetes** (Helm, NetworkPolicy, signed images) | [docs/deploy-kubernetes.md](docs/deploy-kubernetes.md) |
+| **Use your own SSO** for administrators | [docs/admin-ui.md](docs/admin-ui.md) |
+| **Work on the code** (local stack with a test identity provider) | [dev/README.md](dev/README.md) |
+
+When you issue an agent credential, the console shows ready-made code for
+Python, JSON-configured MCP clients and Claude Code. For example:
 
 ```python
 http = httpx2.AsyncClient(headers={"Authorization": "Bearer asg_live_..."})
@@ -87,20 +111,27 @@ async with http, Client(streamable_http_client("https://gateway.acme.example/mcp
 - Contributing: [Development notes](docs/development.md)
 - Release history: [CHANGELOG.md](CHANGELOG.md)
 
-## Licensing
+## Plans
 
-Source-available under the [AI Agent Security Gateway License](LICENSE):
+Source-available under the [AI Agent Security Gateway License](LICENSE).
+Every plan has every feature, and there is no charge per tool call.
 
-| | Free (Community) | Commercial license |
+| Plan | Active agents | Price |
 |---|---|---|
-| Evaluation, development, testing | ✓ unlimited | ✓ |
-| Production | 1 organization, up to 10 active agents | Unlimited, per the agreement |
-| Offering it to third parties as a hosted service | ✗ | By agreement |
+| **Personal, development and testing** | No limit | Free |
+| **Starter** | Up to 10 | $29 per month |
+| **Growth** | Up to 50 | $99 per month |
+| **Business** | More than 50, or several organizations | From $299 per month: [contact us](mailto:aryan.sujay.office@gmail.com) |
 
-**Commercial licenses, pricing and questions:**
-[aryan.sujay.office@gmail.com](mailto:aryan.sujay.office@gmail.com).
-Please include your company name and roughly how many agents and
-organizations you need.
+- **Businesses get a 30-day free trial** in production, with no sign-up. After
+  that, production use needs a paid plan.
+- These are launch prices. If you subscribe now, you keep your price.
+- Offering the gateway to third parties as a hosted service needs a separate
+  agreement.
+
+**To subscribe or ask a question,** email
+[aryan.sujay.office@gmail.com](mailto:aryan.sujay.office@gmail.com) with your
+company name and roughly how many agents you run.
 
 ## Security
 

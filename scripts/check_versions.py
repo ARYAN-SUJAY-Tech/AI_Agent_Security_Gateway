@@ -1,4 +1,4 @@
-"""Release version consistency (CI gate): app, pyproject, chart, UI and changelog agree.
+"""Release version consistency (CI gate): app, pyproject, chart, UI, images and changelog agree.
 
 Run from the repository root: ``python scripts/check_versions.py``.
 """
@@ -36,6 +36,12 @@ def main() -> int:
         "admin-ui/package-lock.json": json.loads((ROOT / "admin-ui/package-lock.json").read_text())[
             "packages"
         ][""]["version"],
+        "compose.demo.yaml image": find(
+            r"ai_agent_security_gateway:([0-9.]+)", (ROOT / "compose.demo.yaml").read_text()
+        ),
+        "setup.sh image": find(
+            r"ai_agent_security_gateway:([0-9.]+)", (ROOT / "setup.sh").read_text()
+        ),
         "CHANGELOG.md latest": find(
             r"^## \[(\d+\.\d+\.\d+)\]", (ROOT / "CHANGELOG.md").read_text()
         ),

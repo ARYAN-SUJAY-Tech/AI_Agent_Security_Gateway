@@ -24,8 +24,8 @@ disclosure.
 
 | Version | Security fixes |
 |---|---|
-| 1.0.x (latest) | ✓ |
-| Earlier than 1.0 | ✗ (pre-release; upgrade to 1.0) |
+| 1.1.x (latest) | ✓ |
+| 1.0.x and earlier | ✗ (upgrade to 1.1) |
 
 ## Scope
 

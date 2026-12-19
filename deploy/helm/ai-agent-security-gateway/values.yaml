@@ -19,7 +19,12 @@ gateway:
   # Extra non-secret settings (see docs/configuration.md), e.g. TOOL_DRIFT_CHECK_INTERVAL_SECONDS.
   extraEnv: {}
 
-# Administrator OIDC (required for the control plane).
+# How administrators sign in (ADR 0013): "oidc" (your identity provider, below)
+# or "local" (built-in email and password accounts).
+adminLogin: oidc
+adminSessionHours: 8         # built-in accounts only, 1-24
+
+# Administrator OIDC (required when adminLogin is oidc).
 oidc:
   issuer: ""
   audience: ""

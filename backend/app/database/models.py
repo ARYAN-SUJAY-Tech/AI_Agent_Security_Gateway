@@ -85,6 +85,51 @@ class AdminUser(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
 
+class AdminLocalCredential(Base):
+    """Password of a built-in administrator (``ADMIN_LOGIN=local``, ADR 0013)."""
+
+    __tablename__ = "admin_local_credentials"
+    __table_args__ = (
+        CheckConstraint("failed_attempts >= 0", name="ck_admin_local_credentials_attempts"),
+    )
+
+    admin_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("admin_users.id", name="fk_admin_local_credentials_user"),
+        primary_key=True,
+    )
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Set while the password is temporary: it expires then, and must be changed.
+    temporary_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+
+class AdminSession(Base):
+    """A built-in administrator's session; only the token's digest is stored."""
+
+    __tablename__ = "admin_sessions"
+    __table_args__ = (
+        UniqueConstraint("token_digest", name="uq_admin_sessions_token_digest"),
+        Index("ix_admin_sessions_user", "admin_user_id"),
+        Index("ix_admin_sessions_expiry", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    admin_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("admin_users.id", name="fk_admin_sessions_user"),
+        nullable=False,
+    )
+    token_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class AdminMembership(Base):
     __tablename__ = "admin_memberships"
     __table_args__ = (

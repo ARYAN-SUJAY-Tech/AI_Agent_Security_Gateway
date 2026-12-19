@@ -13,7 +13,7 @@ x-hardening: &hardening
     - no-new-privileges:true
 
 # The gateway image. By default it is built from this checkout. To run a
-# published release instead, set ASG_IMAGE (e.g. ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.0.0,
+# published release instead, set ASG_IMAGE (e.g. ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.1.0,
 # or pin @sha256:<digest>) and start with: docker compose pull && docker compose up -d --no-build
 x-gateway-image: &gateway-image
   image: ${ASG_IMAGE:-ai-agent-security-gateway:local}
@@ -64,6 +64,11 @@ services:
     <<: *hardening
     image: ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
     restart: unless-stopped
+    labels:
+      # Recreates the proxy when these change, so a plain "docker compose up -d"
+      # is enough to apply a new allowlist.
+      asg.egress.destinations: ${UPSTREAM_ALLOWED_DESTINATIONS:-[]}
+      asg.egress.vault: ${VAULT_EGRESS:-direct} ${VAULT_ADDR:-}
     depends_on:
       egress-config:
         condition: service_completed_successfully
@@ -106,6 +111,9 @@ services:
       DB_POOL_TIMEOUT_SECONDS: 10
       DB_POOL_RECYCLE_SECONDS: 1800
       DB_CONNECT_TIMEOUT_SECONDS: 5
+      # oidc (your identity provider) or local (built-in accounts, ADR 0013).
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-oidc}
+      ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-8}
       ADMIN_OIDC_ISSUER: ${ADMIN_OIDC_ISSUER:-}
       ADMIN_OIDC_AUDIENCE: ${ADMIN_OIDC_AUDIENCE:-}
       ADMIN_OIDC_JWKS_URL: ${ADMIN_OIDC_JWKS_URL:-}

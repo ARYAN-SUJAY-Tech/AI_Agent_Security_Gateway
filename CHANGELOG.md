@@ -4,6 +4,43 @@ All notable changes are listed here. Versions follow
 [Semantic Versioning](https://semver.org/). Each section is also the release
 note on GitHub.
 
+## [1.1.0] - 2026-12-19
+
+Much easier to try, set up and connect.
+
+### Added
+- **One-command demo.** `docker compose -f compose.demo.yaml run --rm demo`
+  starts the gateway with sample tools, shows an allowed and a blocked call,
+  and prints a console login. `demo rug-pull` shows a changed tool being
+  quarantined. It needs only Docker and that one file.
+- **Guided install.** `./setup.sh` asks for your domain, tool servers and
+  email, writes `.env` with random secrets, starts the gateway and creates the
+  first owner.
+- **Built-in administrator sign-in (ADR 0013).** Set `ADMIN_LOGIN=local` to use
+  email and password accounts instead of an identity provider.
+  - Invite people from the Team page with a one-time temporary password.
+  - `python -m app.cli.local_admin` creates owners and resets passwords.
+  - SSO (`ADMIN_LOGIN=oidc`) is unchanged and stays the default.
+- **Connection code in the console.** After issuing an agent credential, copy
+  ready-made code for Python, JSON-configured MCP clients or Claude Code.
+
+### Fixed
+- On Compose, changing `UPSTREAM_ALLOWED_DESTINATIONS` and running
+  `docker compose up -d` now also restarts the egress proxy. Before, the proxy
+  kept refusing the new destination until it was restarted by hand.
+
+### Changed
+- **License 1.1 and plans.** Free without limits for personal use, development
+  and testing. Commercial production use has a 30-day free trial, then needs a
+  paid plan. This replaces the free production tier of 1.0. Release 1.0.0
+  keeps its own terms.
+
+### Upgrading from 1.0
+- Migration `0011_local_admin_login` adds two tables. Compose and Helm apply
+  it automatically.
+- No settings change: existing installs keep signing in with OIDC.
+- Read the new license terms before upgrading a commercial installation.
+
 ## [1.0.0] - 2026-12-17
 
 First generally available release.

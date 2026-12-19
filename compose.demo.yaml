@@ -1,0 +1,81 @@
+# See the gateway working in a few minutes. Needs only Docker and this file:
+#
+#   docker compose -f compose.demo.yaml run --rm demo            # set up and run
+#   docker compose -f compose.demo.yaml run --rm demo rug-pull   # a tool changes
+#   docker compose -f compose.demo.yaml down -v                  # remove everything
+#
+# FOR EVALUATION ONLY. The login and database password below are public, and
+# everything listens on this computer only. For real use, see setup.sh.
+
+name: asg-demo
+
+x-gateway: &gateway
+  image: ${ASG_IMAGE:-ghcr.io/aryan-sujay-tech/ai_agent_security_gateway:1.1.0}
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+
+x-environment: &environment
+  ASG_DEMO: "1"
+  ASG_DEMO_PORT: ${ASG_DEMO_PORT:-8090}
+  APP_ENV: local
+  LOG_LEVEL: WARNING
+  DATABASE_URL: postgresql+asyncpg://asg:demo-only@postgres:5432/asg
+  ADMIN_LOGIN: local
+  MCP_ALLOWED_HOSTS: '["gateway:8000","localhost:${ASG_DEMO_PORT:-8090}","127.0.0.1:${ASG_DEMO_PORT:-8090}"]'
+  MCP_ALLOWED_ORIGINS: '["http://localhost:${ASG_DEMO_PORT:-8090}","http://127.0.0.1:${ASG_DEMO_PORT:-8090}"]'
+  UPSTREAM_ALLOWED_DESTINATIONS: '["http://demo-tools:9500"]'
+  UPSTREAM_ALLOW_PRIVATE_NETWORKS: "true"
+
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_DB: asg
+      POSTGRES_USER: asg
+      POSTGRES_PASSWORD: demo-only
+    volumes: ["demo_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U asg -d asg"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *gateway
+    environment: *environment
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  demo-tools:
+    # A sample MCP server: what the AI agent wants to use.
+    <<: *gateway
+    environment: {ASG_DEMO: "1", APP_ENV: local}
+    command: ["python", "-m", "app.demo.tools"]
+
+  gateway:
+    <<: *gateway
+    environment: *environment
+    ports: ["127.0.0.1:${ASG_DEMO_PORT:-8090}:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      demo-tools: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+
+  demo:
+    <<: *gateway
+    profiles: [demo]
+    environment: *environment
+    entrypoint: ["python", "-m", "app.demo.run"]
+    command: []
+    depends_on:
+      gateway: {condition: service_healthy}
+
+volumes:
+  demo_data:

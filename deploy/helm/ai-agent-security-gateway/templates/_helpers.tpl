@@ -46,6 +46,7 @@ app.kubernetes.io/component: egress-proxy
 {{- if not .Values.gateway.allowedOrigins -}}{{- fail "gateway.allowedOrigins is required" -}}{{- end -}}
 {{- if and (eq .Values.secrets.provider "vault") (not .Values.secrets.vault.addr) -}}{{- fail "secrets.vault.addr is required when secrets.provider=vault" -}}{{- end -}}
 {{- if not (has .Values.secrets.provider (list "none" "vault")) -}}{{- fail "secrets.provider must be none or vault (development is refused in production)" -}}{{- end -}}
+{{- if not (has .Values.adminLogin (list "oidc" "local")) -}}{{- fail "adminLogin must be oidc or local" -}}{{- end -}}
 {{- end -}}
 
 {{/* Settings shared by the gateway and the migration job. */}}
@@ -72,6 +73,10 @@ app.kubernetes.io/component: egress-proxy
   value: {{ .Values.gateway.upstreamAllowedDestinations | toJson | quote }}
 - name: UPSTREAM_EGRESS_PROXY_URL
   value: {{ printf "http://%s-egress-proxy:3128" (include "asg.fullname" .) | quote }}
+- name: ADMIN_LOGIN
+  value: {{ .Values.adminLogin | quote }}
+- name: ADMIN_SESSION_HOURS
+  value: {{ .Values.adminSessionHours | quote }}
 {{- with .Values.oidc }}
 - name: ADMIN_OIDC_ISSUER
   value: {{ .issuer | quote }}

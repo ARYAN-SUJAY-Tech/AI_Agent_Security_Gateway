@@ -859,3 +859,17 @@ pattern length.
 | UI shows actions the role lacks | The UI only hides buttons; the API re-authorizes every call | e2e `test_auditor_is_read_only_but_sees_everything` |
 | Cross-tenant data in the browser | Organization header checked against membership on every call | e2e `test_other_tenants_records_are_invisible_in_the_browser` |
 | Path traversal in static serving | Resolved path must stay inside the build directory | `test_admin_ui_serving.py` traversal cases |
+
+## Release 1.1 threat-model notes (built-in sign-in and demo)
+
+Design: [ADR 0013](adr/0013-built-in-admin-sign-in.md).
+
+| Threat | Control | Remaining risk |
+|---|---|---|
+| Password guessing | Growing account lockout, capped concurrent hashing, 12-character minimum, audited lockouts | No MFA and no per-address limit. Put a rate limit or VPN in front of `/admin`, or use SSO, if the console is public. |
+| Finding out who has an account | The same answer and the same hashing work for unknown, wrong and locked accounts | A known administrator's email can be used to keep the account locked. Open sessions and the CLI are not affected. |
+| Stolen database | scrypt hashes; only digests of session tokens | Weak passwords can still be guessed offline. |
+| Stolen session token | `sessionStorage`, strict CSP, expiry, sign-out on the server | Valid until it expires or is revoked. |
+| Taking over an account through an invitation | An account that exists in another organization can't be invited or reset from the console | Whoever creates an account sees its temporary password until it is changed. |
+| Passwords in logs or errors | Validation errors on these endpoints never repeat the input | — |
+| The demo running in production | Refuses to start without `ASG_DEMO=1`, `APP_ENV=local` and an empty or demo-only database; published on loopback only | The demo login is public by design. |

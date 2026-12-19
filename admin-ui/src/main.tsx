@@ -14,7 +14,7 @@ loadConfig()
         <main className="centered">
           <h1>Admin console not configured</h1>
           <p>
-            Set <code>ADMIN_OIDC_ISSUER</code>, <code>ADMIN_OIDC_AUDIENCE</code>, <code>ADMIN_OIDC_JWKS_URL</code> and{" "}
+            Set <code>ADMIN_LOGIN=local</code> for built-in accounts, or <code>ADMIN_OIDC_ISSUER</code>, <code>ADMIN_OIDC_AUDIENCE</code>, <code>ADMIN_OIDC_JWKS_URL</code> and{" "}
             <code>ADMIN_UI_CLIENT_ID</code> on the gateway (see docs/admin-ui.md).
           </p>
         </main>,

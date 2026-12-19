@@ -44,7 +44,7 @@ export function useSession(): SessionState {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { getToken } = useAuth();
+  const { getToken, mode, signOut } = useAuth();
   const client = useMemo(() => createClient(getToken), [getToken]);
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,10 +54,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     client
       .request<Me>("GET", "/api/v1/me")
       .then((result) => setMe(result.data))
-      .catch((reason: unknown) =>
-        setError(reason instanceof ApiError ? reason.message : "Could not load your profile"),
-      );
-  }, [client]);
+      .catch((reason: unknown) => {
+        // A built-in session that was ended elsewhere: back to the sign-in form.
+        if (mode === "local" && reason instanceof ApiError && reason.status === 401) void signOut();
+        else setError(reason instanceof ApiError ? reason.message : "Could not load your profile");
+      });
+  }, [client, mode, signOut]);
 
   const memberships = useMemo<Membership[]>(
     () =>

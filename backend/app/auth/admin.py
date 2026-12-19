@@ -13,6 +13,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import local
 from app.auth.principals import AdminIdentity, AdminPrincipal, TenantContext
 from app.core.config import Settings, get_settings
 from app.database.models import AdminMembership, AdminUser, Organization
@@ -125,6 +126,20 @@ async def get_admin_identity(
             detail={"code": "INVALID_AUTHENTICATION"},
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if settings.admin_login == "local":
+        local_identity = (
+            await local.authenticate_session(session, token)
+            if token.startswith(local.SESSION_PREFIX)
+            else None
+        )
+        if local_identity is None:
+            raise HTTPException(
+                status_code=401,
+                detail={"code": "INVALID_AUTHENTICATION"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        request.state.admin_identity = local_identity
+        return local_identity
     claims = await _decode_admin_token(token, settings)
     issuer = str(claims["iss"])
     subject = str(claims["sub"])

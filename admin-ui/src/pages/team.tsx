@@ -1,11 +1,19 @@
 import { useState, type FormEvent } from "react";
 
+import { useAuth } from "../auth";
 import { Badge, Empty, ErrorBanner, ReasonAction, Section, useLoad } from "../components";
 import { can, type Role } from "../roles";
 import { useSession } from "../session";
 import type { MembershipRow, Page } from "../types";
 
+interface Invited extends MembershipRow {
+  temporary_password?: string;
+}
+
 export function Team() {
+  const { mode } = useAuth();
+  const local = mode === "local";
+  const [invited, setInvited] = useState<Invited | null>(null);
   const { call, current } = useSession();
   const { data, error, reload } = useLoad(
     async () => (await call<Page<MembershipRow>>("GET", "/api/v1/memberships")).data.items,
@@ -19,9 +27,10 @@ export function Team() {
     event.preventDefault();
     setFormError(null);
     try {
-      await call("POST", "/api/v1/memberships", {
+      const created = await call<Invited>("POST", "/api/v1/memberships", {
         body: { subject: form.subject, email: form.email || null, role: form.role, reason: form.reason },
       });
+      setInvited(created.data.temporary_password ? created.data : null);
       setForm({ ...form, subject: "", email: "", reason: "" });
       reload();
     } catch (failure) {
@@ -58,19 +67,43 @@ export function Team() {
       </Section>
       {assignable.length > 0 && (
         <Section title="Invite an administrator">
-          <p className="muted">
-            Invite by the exact <code>sub</code> claim your identity provider issues for that person. They can sign in
-            immediately.
-          </p>
+          {invited && (
+            <div className="once">
+              <p>
+                <strong>Send this temporary password to {invited.subject}. It is shown once.</strong> It works for 7 days,
+                and they choose their own password when they first sign in.
+              </p>
+              <input
+                readOnly
+                aria-label="Temporary password"
+                className="mono"
+                value={invited.temporary_password}
+                onFocus={(e) => e.target.select()}
+              />
+              <div className="row">
+                <button type="button" onClick={() => setInvited(null)}>
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
+          {!local && (
+            <p className="muted">
+              Invite by the exact <code>sub</code> claim your identity provider issues for that person. They can sign in
+              immediately.
+            </p>
+          )}
           <form onSubmit={invite} className="stack">
             <label>
-              Subject (<code>sub</code> claim)
-              <input required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} />
+              {local ? "Email" : "Subject (sub claim)"}
+              <input required type={local ? "email" : "text"} value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} />
             </label>
-            <label>
-              Email (for display)
-              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            </label>
+            {!local && (
+              <label>
+                Email (for display)
+                <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </label>
+            )}
             <label>
               Role
               <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>

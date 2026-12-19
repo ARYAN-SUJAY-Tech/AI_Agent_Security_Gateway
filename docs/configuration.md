@@ -21,7 +21,9 @@ of truth is `backend/app/core/config.py`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_AUDIENCE`, `ADMIN_OIDC_JWKS_URL` | unset | All three are required for the control plane; until then it fails closed. HTTPS only, except for localhost. |
+| `ADMIN_LOGIN` | `oidc` | `oidc`: your identity provider. `local`: built-in email and password accounts (ADR 0013). Only the selected method is accepted. |
+| `ADMIN_SESSION_HOURS` | `8` | Lifetime of a built-in sign-in session, 1–24. |
+| `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_AUDIENCE`, `ADMIN_OIDC_JWKS_URL` | unset | With `ADMIN_LOGIN=oidc`, all three are required for the control plane; until then it fails closed. HTTPS only, except for localhost. |
 | `ADMIN_OIDC_ALLOWED_ALGORITHM` | `RS256` | Only RS256 is accepted. |
 | `ADMIN_OIDC_JWKS_TIMEOUT_SECONDS` | `5` | |
 | `CREDENTIAL_SECRET_TTL_DAYS` | `90` | |

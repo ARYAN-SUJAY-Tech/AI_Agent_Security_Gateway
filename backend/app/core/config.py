@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=86400)
     db_connect_timeout_seconds: int = Field(default=5, ge=1, le=60)
 
+    # How administrators sign in (ADR 0013): your identity provider, or built-in
+    # email and password accounts for teams without one.
+    admin_login: Literal["oidc", "local"] = "oidc"
+    admin_session_hours: int = Field(default=8, ge=1, le=24)
     # Administrator OIDC validation is disabled until all trust parameters are configured.
     admin_oidc_issuer: str | None = Field(default=None, min_length=8, max_length=500)
     admin_oidc_audience: str | None = Field(default=None, min_length=1, max_length=255)

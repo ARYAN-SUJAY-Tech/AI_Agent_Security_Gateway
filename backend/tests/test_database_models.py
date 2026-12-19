@@ -10,7 +10,9 @@ def test_phase_one_schema_registers_all_required_tables() -> None:
     expected = {
         "organizations",
         "admin_users",
+        "admin_local_credentials",
         "admin_memberships",
+        "admin_sessions",
         "agents",
         "agent_credentials",
         "permissions",

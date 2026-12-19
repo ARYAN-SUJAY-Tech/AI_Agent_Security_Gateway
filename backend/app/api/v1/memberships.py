@@ -7,7 +7,11 @@ administrator's own organization only. Anti-escalation rules:
 * ``admin`` may manage ``operator`` and ``auditor`` memberships only;
 * the last active ``owner`` can never be demoted or disabled (no lock-out);
 * identities are bound to the configured OIDC issuer: an invite names the
-  exact ``sub`` claim the identity provider will present.
+  exact ``sub`` claim the identity provider will present;
+* with built-in sign-in the subject is an email address, and a *new* account
+  gets a temporary password, returned once. An account that already exists in
+  another organization is refused: whoever created it may know its password,
+  so only the server operator can link it (``app.cli.local_admin add-member``).
 
 Disabling a membership takes effect on the next request (memberships are
 checked on every request). Every change is audited with a reason.
@@ -18,11 +22,12 @@ from __future__ import annotations
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import local
 from app.auth.admin import require_admin_roles
 from app.auth.principals import AdminPrincipal
 from app.core.config import Settings, get_settings
@@ -119,29 +124,43 @@ async def list_memberships(
 async def invite_membership(
     payload: MembershipInvite,
     request: Request,
+    response: Response,
     principal: AdminPrincipal = Depends(require_admin_roles("owner", "admin")),
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     _may_manage(principal, payload.role)
-    if not settings.admin_oidc_issuer:
+    local_login = settings.admin_login == "local"
+    subject, email = payload.subject, payload.email
+    if local_login:
+        try:
+            subject = email = local.normalize_email(payload.subject)
+        except ValueError:
+            raise GovernanceError(422, "INVALID_EMAIL") from None
+        external_subject = local.external_subject(subject)
+    elif not settings.admin_oidc_issuer:
         raise GovernanceError(503, "ADMIN_IDENTITY_PROVIDER_NOT_CONFIGURED")
-    external_subject = f"{settings.admin_oidc_issuer}|{payload.subject}"
+    else:
+        external_subject = f"{settings.admin_oidc_issuer}|{subject}"
     if len(external_subject) > 255:
         raise GovernanceError(422, "SUBJECT_TOO_LONG")
     user = await session.scalar(
         select(AdminUser).where(AdminUser.external_subject == external_subject)
     )
+    temporary_password: str | None = None
+    is_new = user is None
     if user is None:
         user = AdminUser(
             id=uuid.uuid4(),
             external_subject=external_subject,
-            email=payload.email,
+            email=email,
             display_name=payload.display_name,
             status="active",
         )
         session.add(user)
         await session.flush()
+        if local_login:
+            temporary_password = await local.set_temporary_password(session, user.id)
     existing = await session.scalar(
         select(AdminMembership.id).where(
             AdminMembership.organization_id == principal.organization_id,
@@ -150,6 +169,8 @@ async def invite_membership(
     )
     if existing is not None:
         raise GovernanceError(409, "MEMBERSHIP_EXISTS")
+    if local_login and not is_new:
+        raise GovernanceError(409, "LOCAL_ACCOUNT_EXISTS")
     membership = AdminMembership(
         id=uuid.uuid4(),
         organization_id=principal.organization_id,
@@ -169,10 +190,14 @@ async def invite_membership(
         resource_kind="membership",
         resource_id=membership.id,
         after={"role": membership.role, "status": membership.status},
-        extra={"subject": payload.subject},
+        extra={"subject": subject},
     )
     await session.commit()
-    return {"data": _read(membership, user)}
+    data = _read(membership, user)
+    if temporary_password is not None:
+        response.headers["Cache-Control"] = "no-store"
+        data["temporary_password"] = temporary_password
+    return {"data": data}
 
 
 @router.patch("/{membership_id}")

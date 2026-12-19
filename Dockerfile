@@ -19,7 +19,7 @@ RUN groupadd --system --gid 10001 asg \
     && useradd --system --uid 10001 --gid asg --home-dir /srv/asg --shell /usr/sbin/nologin asg
 
 LABEL org.opencontainers.image.title="AI Agent Security Gateway" \
-      org.opencontainers.image.licenses="LicenseRef-ASG-1.0" \
+      org.opencontainers.image.licenses="LicenseRef-ASG-1.1" \
       org.opencontainers.image.source="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway" \
       org.opencontainers.image.documentation="https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway/blob/main/docs/getting-started.md"
 COPY pyproject.toml README.md LICENSE constraints.txt ./

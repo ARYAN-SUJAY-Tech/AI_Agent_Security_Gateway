@@ -3,6 +3,7 @@ import { NavLink, Outlet, RouterProvider, createBrowserRouter, useNavigate } fro
 
 import { useAuth } from "./auth";
 import { ErrorBanner } from "./components";
+import { LocalSignIn } from "./pages/signin";
 import { AgentDetail, Agents } from "./pages/agents";
 import { Audit } from "./pages/audit";
 import { Overview } from "./pages/overview";
@@ -41,8 +42,9 @@ function Callback() {
 }
 
 function SignInGate() {
-  const { user, signIn } = useAuth();
-  if (!user) {
+  const { mode, signedIn, signIn } = useAuth();
+  if (!signedIn && mode === "local") return <LocalSignIn />;
+  if (!signedIn) {
     return (
       <main className="centered">
         <h1>AI Agent Security Gateway</h1>

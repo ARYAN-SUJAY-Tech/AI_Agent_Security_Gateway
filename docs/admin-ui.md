@@ -12,6 +12,29 @@ The console is a client of the same API. Every action is authorized again by
 the gateway, with the signed-in person's role in the selected organization.
 Hidden buttons are a convenience, not the control. Design: [ADR 0012](adr/0012-admin-web-ui.md).
 
+## Built-in accounts (no identity provider)
+
+Set `ADMIN_LOGIN=local`, which `setup.sh` does for you, and create the first
+owner with `python -m app.cli.local_admin create-owner`
+([Getting started, section 4](getting-started.md#4-create-the-first-owner-and-your-team)).
+People then sign in at `/admin` with their email and password, and none of the
+settings below apply.
+
+- Passwords have 12 to 128 characters. A new or reset account gets a temporary
+  password, which must be changed at the first sign-in.
+- A session lasts `ADMIN_SESSION_HOURS` (8 by default). Signing out, or changing
+  the password, ends it on the server.
+- Five wrong passwords lock the account for 1 minute, and longer each time, up
+  to 15 minutes.
+- There is no MFA. If you need it, use your identity provider.
+
+To move from built-in accounts to SSO later, set `ADMIN_LOGIN=oidc` and invite
+each person again under their `sub` claim. Built-in accounts and sessions stop
+working immediately.
+
+The rest of this page is for signing in with your identity provider
+(`ADMIN_LOGIN=oidc`).
+
 ## 1. How sign-in works
 
 The console signs people in with your identity provider using the OAuth 2.0
@@ -21,7 +44,7 @@ as a bearer token. Closing the tab signs the person out. When the token
 expires, they sign in again.
 
 You need:
-1. The API's OIDC settings from [Getting started, section 3](getting-started.md#3-connect-your-identity-provider-administrators)
+1. The API's OIDC settings from [Getting started, section 3](getting-started.md#connect-your-identity-provider-oidc)
    (`ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_AUDIENCE`, `ADMIN_OIDC_JWKS_URL`).
 2. **One more application in your identity provider**: a single-page app
    (SPA) or public client, with:
@@ -163,6 +186,7 @@ needs no separate container, port or ingress rule.
 | The provider reports an invalid redirect URI | The redirect URI in the provider must be exactly `https://<host>/admin/callback`. |
 | The provider sign-in succeeds, then "Sign-in problem" | The token's `iss` or `aud` doesn't match `ADMIN_OIDC_*`, or the person was never invited. Decode it and compare (Auth0: check the `audience` parameter; Entra ID: check `accessTokenAcceptedVersion`). |
 | "No organization" | Add the person's `sub` claim as a membership (Team page, or `POST /api/v1/memberships`). |
+| "Wrong email or password, or too many attempts" with the right password | The account may be locked after repeated failures: wait 15 minutes, or run `local_admin reset-password`. Expired temporary passwords also need a reset. |
 | A CSP error in the browser console | Add the blocked origin to `ADMIN_UI_CONNECT_SOURCES`. |
 | `/admin` returns `ADMIN_UI_NOT_BUILT` | You are running from source without a build: run `npm ci && npm run build` in `admin-ui/`. The release image includes the build. |
 
@@ -176,5 +200,6 @@ needs no separate container, port or ingress rule.
   marked *untrusted*. Review the digest before you approve.
 - Agent credentials are shown once, when created. The gateway stores only a
   hash.
-- The console holds no secrets and the gateway stores no sessions. Disabling
+- The console holds no secrets. With SSO the gateway stores no sessions; with
+  built-in accounts it stores only a digest of each session token. Disabling
   someone's membership cuts off their console access on their next request.

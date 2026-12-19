@@ -12,6 +12,7 @@ from app.api.health import router as health_router
 from app.api.v1.audit import router as audit_router
 from app.api.v1.grants import router as grants_router
 from app.api.v1.identity import router as identity_router
+from app.api.v1.local_login import router as local_login_router
 from app.api.v1.memberships import router as memberships_router
 from app.api.v1.tools import router as tools_router
 from app.api.v1.upstreams import router as upstreams_router
@@ -71,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_middleware(RequestContextMiddleware, settings=resolved_settings)
     application.include_router(health_router)
     application.include_router(identity_router)
+    application.include_router(local_login_router)
     application.include_router(upstreams_router)
     application.include_router(tools_router)
     application.include_router(grants_router)

@@ -1,5 +1,5 @@
 AI Agent Security Gateway License
-Version 1.0
+Version 1.1
 
 Copyright (c) 2026 Aryan Sujay (the "Licensor"). All rights reserved
 except as granted below.
@@ -14,17 +14,22 @@ except as granted below.
    license, together with its affiliates (entities that control, are
    controlled by, or are under common control with it).
 
-   "Organization" means one tenant organization record in an installation of
-   the Software.
-
    "Active Agent" means an agent identity whose status in the Software is
-   active. The limit applies to the total across all of Your installations.
-
-   "Production Use" means any use other than Non-Production Use.
+   active, counted across all of Your installations in Commercial Production
+   Use.
 
    "Non-Production Use" means evaluation, development, testing, staging,
    demonstration, training and research, where the Software does not
    process live business traffic.
+
+   "Personal Use" means use by an individual for personal projects, study or
+   hobbies, and use by a registered charity or an educational institution
+   for its own non-commercial activities, in each case without any intended
+   commercial advantage or payment.
+
+   "Commercial Production Use" means any use other than Non-Production Use
+   and Personal Use. It includes use in the operations of a business, even
+   if the business does not charge for that use.
 
 2. Free grant
 
@@ -32,10 +37,14 @@ except as granted below.
    non-exclusive, non-transferable, royalty-free license to use, copy and
    modify the Software:
 
-   (a) for any Non-Production Use, without limit; and
+   (a) for Non-Production Use, without limit;
 
-   (b) for Production Use with at most one Organization and at most ten (10)
-       Active Agents in total ("Community Use").
+   (b) for Personal Use, without limit; and
+
+   (c) for Commercial Production Use during one trial period of thirty (30)
+       consecutive days, which starts on the first day You, including any of
+       Your affiliates, make any Commercial Production Use of the Software.
+       A new version or a new installation does not start a new trial.
 
 3. Conditions
 
@@ -54,10 +63,12 @@ except as granted below.
 
 4. Commercial license
 
-   Production Use beyond Community Use, or any use not allowed by section 2,
-   requires a commercial license from the Licensor. To obtain one, contact
-   the Licensor at aryan.sujay.office@gmail.com. A commercial
-   license replaces sections 2 and 3 to the extent its written terms say so.
+   Commercial Production Use after the trial period, or any use not allowed
+   by section 2, requires a paid commercial license from the Licensor. The
+   plans and prices are listed in the README file of the Software; the number
+   of Active Agents determines the plan. To obtain a license, contact the
+   Licensor at aryan.sujay.office@gmail.com. A commercial license replaces
+   sections 2 and 3 to the extent its written terms say so.
 
 5. Third-party components
 
@@ -85,3 +96,9 @@ except as granted below.
    LICENSE, INCLUDING DIRECT, INDIRECT, SPECIAL, INCIDENTAL OR CONSEQUENTIAL
    DAMAGES, LOSS OF DATA OR LOSS OF PROFITS, EVEN IF ADVISED OF THEIR
    POSSIBILITY.
+
+9. Earlier versions
+
+   Versions of the Software published under Version 1.0 of this license stay
+   available under that version's terms. This version applies to release
+   1.1.0 and later.

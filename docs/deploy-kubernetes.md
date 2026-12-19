@@ -76,10 +76,15 @@ set `secrets.vault.tokenSecretName`. Private CAs go in
 The chart refuses to render if a required value is missing: the Secret name,
 the allowed hosts or origins, or the Vault address when Vault is selected.
 
+**No identity provider?** Set `adminLogin: local` instead of the `oidc` and
+`adminUi` values. After installing, create the first owner with
+`python -m app.cli.local_admin create-owner` in a gateway pod; the install
+notes print the exact command.
+
 ## 3. Install
 
 ```bash
-helm install asg oci://ghcr.io/aryan-sujay-tech/charts/ai-agent-security-gateway --version 1.0.0 \
+helm install asg oci://ghcr.io/aryan-sujay-tech/charts/ai-agent-security-gateway --version 1.1.0 \
   -n asg -f values.yaml
 # or from a checkout: helm install asg deploy/helm/ai-agent-security-gateway -n asg -f values.yaml
 kubectl -n asg rollout status deploy/asg-asg

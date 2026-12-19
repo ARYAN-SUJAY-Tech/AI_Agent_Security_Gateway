@@ -5,22 +5,22 @@ Gateway. By the end, an AI agent will call an approved tool through the
 gateway, authorized per resource, with a full audit trail, while the tool's
 API key stays in your Vault.
 
-> **Just evaluating?** `dev/README.md` runs everything on one machine with a
-> built-in test identity provider, in two commands.
+> **Just evaluating?** The [one-command demo](../README.md#try-it-in-a-few-minutes)
+> runs everything on your computer with sample tools. It needs only Docker.
 
 ## 1. What you deploy
 
 ```
 AI agent ──(MCP + agent credential)──► Gateway ──► egress proxy ──► approved MCP servers
                                           │                          (with credentials from your Vault)
-admins ──(your SSO / OIDC)──────────────► │
+admins ──(built-in login or SSO)────────► │
                                           └── PostgreSQL (configuration + append-only audit)
 ```
 
 You need:
-- PostgreSQL 15 or later;
-- an OIDC identity provider for administrators (Okta, Microsoft Entra ID,
-  Keycloak, Auth0 and others);
+- PostgreSQL 15 or later (included with Docker Compose);
+- optionally, an OIDC identity provider for administrators (Okta, Microsoft
+  Entra ID, Keycloak, Auth0 and others); without one, use the built-in login;
 - optionally, HashiCorp Vault for the API keys of the tools the gateway
   calls.
 
@@ -34,7 +34,26 @@ You need:
 **Docker Compose** (any Linux server with Docker 24 or later):
 
 ```bash
-git clone <repository> asg && cd asg
+git clone https://github.com/ARYAN-SUJAY-Tech/AI_Agent_Security_Gateway.git asg && cd asg
+./setup.sh
+```
+
+For a public server, first point a domain name at it and open ports 80 and
+443. The script asks for the domain, the tool servers and your email. It then
+writes `.env` with random secrets, starts the signed release image and prints
+a temporary password. Sign in at `https://<domain>/admin`, choose a new
+password, and continue with [section 5](#5-keep-tool-credentials-in-vault).
+
+To allow another tool server later, add its address to
+`UPSTREAM_ALLOWED_DESTINATIONS` in `.env`, then run
+`docker compose up -d`.
+
+### Manual setup
+
+Use this instead of `setup.sh` to build from source or to control every
+setting.
+
+```bash
 cp .env.example .env        # then edit: see below
 docker compose up -d --build
 ```
@@ -74,7 +93,18 @@ docker compose exec -T api python - < deploy/egress/verify_egress.py   # every l
 
 The allowed-destination line passes only if that host resolves in DNS.
 
-## 3. Connect your identity provider (administrators)
+## 3. Choose how administrators sign in
+
+| `ADMIN_LOGIN` | Use it when |
+|---|---|
+| `local` (what `setup.sh` sets) | You have no identity provider, or want to start quickly. Email and password accounts, stored in your database. |
+| `oidc` (the default without `setup.sh`) | Your company uses SSO. Recommended for larger teams: you get MFA and central offboarding from your provider. |
+
+With `local`, skip to [section 4](#4-create-the-first-owner-and-your-team).
+Built-in accounts have no MFA; see the
+[security notes](security-model.md#release-11-threat-model-notes-built-in-sign-in-and-demo).
+
+### Connect your identity provider (`oidc`)
 
 The gateway validates RS256 tokens issued by your identity provider. Set three
 values, as environment variables or Helm `oidc.*`:
@@ -106,7 +136,21 @@ broker it through Keycloak or Auth0.
 
 ## 4. Create the first owner and your team
 
-Run once, from a gateway container. `--issuer` must equal
+**Built-in accounts (`ADMIN_LOGIN=local`).** `setup.sh` has already created the
+owner. Otherwise, run once:
+
+```bash
+docker compose exec api python -m app.cli.local_admin create-owner \
+  --organization "Acme" --email "owner@acme.example"
+```
+
+Invite the rest of the team from the console's **Team** page. Each new person
+gets a temporary password, shown once and valid for 7 days. Send it to them
+privately; they choose their own at first sign-in. To reset one:
+`python -m app.cli.local_admin reset-password --email <email>`.
+
+**Your identity provider (`ADMIN_LOGIN=oidc`).** Run once, from a gateway
+container. `--issuer` must equal
 `ADMIN_OIDC_ISSUER`, and `--subject` must be the owner's `sub` claim:
 
 ```bash
@@ -192,6 +236,9 @@ The full API walkthrough is in [control-plane.md](control-plane.md). The order:
 6. Check a call before it happens with `POST /api/v1/tools/{id}/dry-run`.
 
 ## 7. Connect an AI agent
+
+The console shows this code, filled in, when you issue an agent credential
+(**Agents**, then the agent).
 
 Agents use the standard MCP Streamable HTTP transport at `https://<gateway>/mcp/`
 with the agent credential as a bearer token. Any MCP client that can send a

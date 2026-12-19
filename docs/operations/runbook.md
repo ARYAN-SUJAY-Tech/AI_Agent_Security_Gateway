@@ -34,8 +34,8 @@ Background: ADR 0006–0009, `docs/configuration.md`, `docs/migrations.md`.
 1. Add the exact origin to `UPSTREAM_ALLOWED_DESTINATIONS`, for example
    `https://mcp.vendor.example` (port 443 is implied). A non-443 port is a
    documented exception: list it explicitly and record why.
-2. Re-render the proxy rules and restart `egress-config` and `egress-proxy`;
-   restart the gateway.
+2. Run `docker compose up -d` (or `helm upgrade`). It renders the proxy rules
+   and restarts the proxy and the gateway.
 3. Re-run `verify_egress.py`. The new destination must show `proxy allows`,
    and the same host on port 22 must show `proxy refuses`.
 
@@ -161,6 +161,13 @@ Give orchestrators a grace period of at least 40 s.
 - **Team.** Manage administrators with `/api/v1/memberships`. Only owners
   grant owner or admin. The last active owner cannot be removed or demoted.
   Disabling someone takes effect on their next request.
+- **Built-in accounts** (`ADMIN_LOGIN=local`). In a gateway container:
+  - forgotten or locked password:
+    `python -m app.cli.local_admin reset-password --email <email>`. This also
+    ends that person's sessions;
+  - a person who already has an account in another organization:
+    `... add-member --organization-slug <slug> --email <email> --role <role>`.
+  - Watch the audit trail for `admin.login_locked`.
 - **SIEM ingestion.** Poll
   `GET /api/v1/audit-events/export?since=<last checkpoint>&until=<now>`
   (NDJSON, oldest first, window of 31 days or less, at most 200,000 rows).

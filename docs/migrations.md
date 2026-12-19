@@ -139,3 +139,17 @@ There is no data backfill. Values in the legacy
 upstreams still fail closed; bind credentials through the API instead.
 
 Downgrade to `0009_tool_governance` drops the table and the trigger.
+
+## 0011_local_admin_login (release 1.1)
+
+What it changes:
+- **New table `admin_local_credentials`**: one scrypt password hash per
+  built-in administrator, with the temporary-password deadline and lockout
+  state.
+- **New table `admin_sessions`**: the SHA-256 digest and expiry of each
+  built-in session token.
+
+There is no data backfill, and both tables stay empty with `ADMIN_LOGIN=oidc`.
+
+Downgrade to `0010_upstream_credentials` drops both tables. Built-in
+administrators then can't sign in, but their memberships are kept.
