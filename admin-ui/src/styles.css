@@ -101,3 +101,4 @@ button.danger { color: var(--bad); border-color: #efb8b2; }
 .connect { margin: 0.75rem 0; }
 .connect pre { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem; margin: 0.5rem 0; }
 .connect button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.reason-text code { display: block; font-size: 0.75rem; color: var(--muted); }

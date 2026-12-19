@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { Badge, Empty, ErrorBanner, Json, ReasonAction, Section, Time, Untrusted, useLoad } from "../components";
+import { Badge, Empty, ErrorBanner, Json, ReasonAction, Section, Time, Untrusted, useLoad, Reason } from "../components";
 import { can } from "../roles";
 import { useSession } from "../session";
 import type { Agent, DryRun, Page, Tool, Version } from "../types";
@@ -310,7 +310,7 @@ function DryRunSection({ tool }: { tool: Tool }) {
           <dl className="facts">
             <dt>Decision</dt>
             <dd>
-              <Badge value={result.allowed ? "success" : "denied"} /> {result.reason_code}
+              <Badge value={result.allowed ? "success" : "denied"} /> <Reason code={result.reason_code} />
             </dd>
             <dt>Operation</dt>
             <dd className="mono">{result.operation}</dd>

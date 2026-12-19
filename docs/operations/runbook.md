@@ -58,7 +58,18 @@ FROM audit_events WHERE correlation_id = '<id>' ORDER BY occurred_at;
 
 Only an authorization record (`authorization.decision` / `denied`) means the
 call was denied. Unknown tools and denied calls look identical to agents by
-design.
+design; the `reason_code` tells administrators which it was:
+
+| Reason | Meaning |
+|---|---|
+| `TOOL_QUARANTINED` | The tool changed upstream. Review the new proposal. |
+| `TOOL_DISABLED`, `UPSTREAM_DISABLED` | An administrator turned the tool or its server off. |
+| `TOOL_NOT_ACTIVATED` | The tool has no active version. |
+| `TOOL_UNKNOWN` | No tool has the requested name. Repeated attempts can mean a misconfigured or probing agent. |
+| Anything else | The agent's grants or policies don't allow the call. |
+
+The name the agent asked for is in `metadata.requested_tool`. It is `null` if
+the name was malformed or looked like a credential.
 
 ## 4. Alerts
 

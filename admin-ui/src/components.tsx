@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { ApiError } from "./api";
+import { explainReason } from "./reasons";
 
 /** Text that came from an upstream or an agent: always shown as inert data. */
 export function Untrusted({ label, children }: { label?: string; children: string | null | undefined }) {
@@ -25,6 +26,18 @@ const TONES: Record<string, string> = {
 export function Badge({ value }: { value: string | null | undefined }) {
   if (!value) return null;
   return <span className={`badge ${TONES[value] ?? "neutral"}`}>{value}</span>;
+}
+
+/** A reason in plain words, with the exact code beneath it. */
+export function Reason({ code }: { code: string | null | undefined }) {
+  if (!code) return null;
+  const text = explainReason(code);
+  if (!text) return <span className="mono">{code}</span>;
+  return (
+    <span className="reason-text">
+      {text} <code>{code}</code>
+    </span>
+  );
 }
 
 export function ErrorBanner({ error }: { error: unknown }) {
@@ -106,7 +119,7 @@ export function ReasonAction({
     }
   }
   return (
-    <form className="reason" onSubmit={submit}>
+    <form className="reason-text" onSubmit={submit}>
       {confirmText && <p className="warn">{confirmText}</p>}
       <label>
         Reason for {label.toLowerCase()} (recorded in the audit trail)

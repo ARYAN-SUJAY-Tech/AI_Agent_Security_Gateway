@@ -141,8 +141,8 @@ def test_owner_onboards_and_operator_approves(console) -> None:
     owner.get_by_role("button", name="Discover tools now").click()
     owner.get_by_role("link", name="Review proposals →").click()
     export_row = owner.get_by_role("row", name=re.compile("invoice_export"))
-    expect(export_row).to_contain_text("INSTRUCTION_OVERRIDE")
-    expect(export_row).to_contain_text("CREDENTIAL_EXTRACTION")
+    expect(export_row).to_contain_text("Tries to override the AI's instructions")
+    expect(export_row).to_contain_text("Asks for credentials")
 
     owner.get_by_role("link", name="invoice_read").first.click()
     expect(owner.locator(".untrusted pre").first).to_have_text("Read one invoice by ID.")

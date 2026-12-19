@@ -4,6 +4,25 @@ All notable changes are listed here. Versions follow
 [Semantic Versioning](https://semver.org/). Each section is also the release
 note on GitHub.
 
+## [1.1.1] - 2026-12-19
+
+### Fixed
+- **Every refused tool call is now in the audit trail.** In earlier releases,
+  calls to a quarantined, disabled or unknown tool were correctly blocked, but
+  the attempt was not recorded. Each is now a denied `authorization.decision`
+  with the reason (`TOOL_QUARANTINED`, `TOOL_DISABLED`, `UPSTREAM_DISABLED`,
+  `TOOL_NOT_ACTIVATED` or `TOOL_UNKNOWN`) and the requested tool name. The
+  agent still gets the same answer in every case.
+
+### Changed
+- The console explains reasons and review flags in plain language. The exact
+  code is still shown next to reasons, and on hover for flags.
+- The demo checks that each decision it shows is in the audit trail.
+
+### Upgrading from 1.1.0
+- No database or settings changes. Alerts that count denied
+  `authorization.decision` events may see more of them.
+
 ## [1.1.0] - 2026-12-19
 
 Much easier to try, set up and connect.

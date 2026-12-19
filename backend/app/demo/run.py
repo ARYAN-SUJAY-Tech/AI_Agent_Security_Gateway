@@ -248,10 +248,19 @@ class AgentSession:
     async def tools(self) -> list[str]:
         return [tool.name for tool in (await self._client(lambda c: c.list_tools())).tools]
 
-    async def read_invoice(self, invoice_id: str) -> tuple[bool, str]:
+    async def read_invoice(self, invoice_id: str, *, refused_for: str | None = None) -> str:
+        """Read an invoice and check that the decision is in the audit trail."""
         result = await self._client(lambda c: c.call_tool(TOOL, {"invoice_id": invoice_id}))
         text = " ".join(getattr(item, "text", "") for item in result.content)
-        return not result.is_error, text.split(" Correlation")[0]
+        if refused_for is None:
+            expect(not result.is_error, f"{invoice_id} should be allowed")
+        else:
+            expect(result.is_error, f"{invoice_id} should be refused")
+        correlation_id = result.meta["io.asg/correlationId"]
+        events = (await self.api("GET", f"/audit-events?correlation_id={correlation_id}"))["items"]
+        reasons = [e["reason_code"] for e in events if e["event_type"] == "authorization.decision"]
+        expect(reasons == [refused_for or "AUTHORIZED"], f"unexpected audit entry: {reasons}")
+        return text.split(" Correlation")[0]
 
 
 def print_login() -> None:
@@ -276,13 +285,10 @@ async def story(api: Api) -> None:
 
     title("The AI agent asks for two invoices")
     async with AgentSession(api, agent) as session:
-        allowed, text = await session.read_invoice("inv-1")
-        line("✔" if allowed else "✘", f"inv-1 allowed: {text}")
-        expect(allowed, "inv-1 should be allowed")
+        line("✔", f"inv-1 allowed: {await session.read_invoice('inv-1')}")
         calls = (await api.http.get(f"{TOOLS}/_control/stats")).json()["calls"]
-        allowed, text = await session.read_invoice("inv-2")
-        line("✔" if not allowed else "✘", f"inv-2 blocked: {text}")
-        expect(not allowed, "inv-2 should be refused")
+        text = await session.read_invoice("inv-2", refused_for="RESOURCE_SCOPE_MISMATCH")
+        line("✔", f"inv-2 blocked: {text}")
         after = (await api.http.get(f"{TOOLS}/_control/stats")).json()["calls"]
         expect(after == calls, "a refused call must not reach the tool")
         line("✔", "The blocked request never reached the tool. Both are in the audit log.")
@@ -313,9 +319,9 @@ async def rug_pull(api: Api) -> None:
     expect(bool(found["quarantined_versions"]), "the changed tool should be quarantined")
     line("✔", "Change detected: the approved version is quarantined")
     async with AgentSession(api, agent) as session:
-        allowed, text = await session.read_invoice("inv-1")
-        expect(not allowed, "the quarantined tool should be refused")
+        text = await session.read_invoice("inv-1", refused_for="TOOL_QUARANTINED")
         line("✔", f"Even inv-1 is blocked now: {text}")
+        line("✔", "The audit log shows the attempt and why it was blocked")
         expect(await session.tools() == [], "the quarantined tool should be hidden")
         line("✔", "The agent no longer sees the tool")
     line("•", "It stays blocked until a person reviews the difference and approves it.")

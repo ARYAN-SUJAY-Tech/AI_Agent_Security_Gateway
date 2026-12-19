@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import socket
 import time
 import uuid
@@ -524,6 +525,11 @@ async def test_upstream_drift_quarantines_and_never_activates_without_approval(e
     blocked = await invoke(env, o.agent_token, name)
     assert blocked.is_error is True
     assert env.upstream.calls == calls_before  # never dispatched
+    denied = (await events(env, o.owner.organization_id, "authorization.decision"))[-1]
+    assert (denied.outcome, denied.reason_code) == ("denied", "TOOL_QUARANTINED")
+    assert str(denied.correlation_id) == blocked.meta["io.asg/correlationId"]
+    assert (str(denied.tool_id), str(denied.tool_version_id)) == (o.tool_id, o.version_id)
+    assert denied.resource_reference_hash == hashlib.sha256(b"inv-1").hexdigest()
     async with mcp_client(env.mcp_url, o.agent_token) as client:
         assert (await client.list_tools()).tools == []
 
@@ -548,6 +554,49 @@ async def test_upstream_drift_quarantines_and_never_activates_without_approval(e
 
     quarantine = await events(env, o.owner.organization_id, "tool.version.quarantined")
     assert [event.reason_code for event in quarantine] == ["DEFINITION_DRIFT"]
+
+
+async def test_every_refused_call_is_audited_but_looks_the_same_to_the_agent(env):
+    o = await onboard(env)
+    name = await public_name(env, o.owner, o.tool_id)
+
+    def shown(result: Any) -> str:
+        return result.content[0].text.replace(result.meta["io.asg/correlationId"], "")
+
+    denied = await invoke(env, o.agent_token, name, "not-granted")
+    unknown = await invoke(env, o.agent_token, "billing.no_such_tool")
+    # An untrusted name that is malformed or resembles a credential is not stored.
+    malformed = await invoke(env, o.agent_token, "x\ninjected <b>")
+    secret = await invoke(env, o.agent_token, o.agent_token)
+    tool = ok(await env.call(o.owner, "GET", f"/api/v1/tools/{o.tool_id}"))
+    ok(
+        await env.call(
+            o.owner,
+            "POST",
+            f"/api/v1/tools/{o.tool_id}/disable",
+            if_match=f'"{tool["revision"]}"',
+            json={"reason": "Incident"},
+        )
+    )
+    disabled = await invoke(env, o.agent_token, name)
+    results = [denied, unknown, malformed, secret, disabled]
+    assert len({shown(result) for result in results}) == 1
+    assert env.upstream.calls == 0
+
+    recorded = {
+        str(event.correlation_id): event
+        for event in await events(env, o.owner.organization_id, "authorization.decision")
+    }
+    rows = [recorded[result.meta["io.asg/correlationId"]] for result in results]
+    assert [row.outcome for row in rows] == ["denied"] * 5
+    assert [row.reason_code for row in rows[1:]] == ["TOOL_UNKNOWN"] * 3 + ["TOOL_DISABLED"]
+    assert [row.metadata_json["requested_tool"] for row in rows[1:]] == [
+        "billing.no_such_tool",
+        None,
+        None,
+        name,
+    ]
+    assert rows[1].tool_id is None and str(rows[4].tool_id) == o.tool_id
 
 
 async def test_stale_deprecated_version_cannot_activate_after_drift(env):

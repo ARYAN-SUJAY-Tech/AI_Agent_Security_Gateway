@@ -73,3 +73,11 @@ def test_invited_member_must_replace_the_temporary_password(page: Page, browser:
     member.get_by_role("button", name="Save and sign in").click()
     expect(member.get_by_test_id("role")).to_have_text("auditor")
     context.close()
+
+
+def test_audit_explains_the_blocked_call_in_plain_language(page: Page) -> None:
+    sign_in(page, "demo@example.com", "demo-gateway")
+    page.get_by_role("link", name="Audit", exact=True).click()
+    row = page.get_by_role("row").filter(has_text="RESOURCE_SCOPE_MISMATCH").first
+    expect(row).to_contain_text("Blocked: this agent's grant does not cover this item")
+    expect(row).to_contain_text("denied")

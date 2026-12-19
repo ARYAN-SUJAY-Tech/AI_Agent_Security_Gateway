@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { Badge, Empty, ErrorBanner, Json, ReasonAction, Section, Time, Untrusted, useLoad } from "../components";
+import { explainReason } from "../reasons";
 import { can } from "../roles";
 import { useSession } from "../session";
 import type { DiffEntry, Page, Proposal, ProposalDetail as Detail, Tool } from "../types";
@@ -24,8 +25,8 @@ export function Flags({ flags }: { flags: string[] }) {
   return (
     <span className="flags">
       {flags.map((flag) => (
-        <span key={flag} className={`badge ${DANGER_FLAGS.has(flag) ? "bad" : "warn"}`}>
-          {flag}
+        <span key={flag} title={flag} className={`badge ${DANGER_FLAGS.has(flag) ? "bad" : "warn"}`}>
+          {explainReason(flag) ?? flag}
         </span>
       ))}
     </span>

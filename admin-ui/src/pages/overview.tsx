@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 
-import { Badge, Empty, ErrorBanner, Section, Time, useLoad } from "../components";
+import { Badge, Empty, ErrorBanner, Section, Time, useLoad, Reason } from "../components";
 import { useSession } from "../session";
 import type { AuditEvent, Page, Proposal, Tool, Upstream } from "../types";
 
@@ -63,7 +63,7 @@ export function Overview() {
           <ul>
             {data.quarantined.map((event) => (
               <li key={event.id}>
-                <Time value={event.occurred_at} /> — <Badge value={event.reason_code ?? "quarantined"} />{" "}
+                <Time value={event.occurred_at} /> — <Reason code={event.reason_code ?? "quarantined"} />{" "}
                 {event.tool_id && <Link to={`/tools/${event.tool_id}`}>open tool</Link>}
               </li>
             ))}
@@ -96,7 +96,9 @@ export function Overview() {
                   <td>
                     <Badge value={event.outcome} />
                   </td>
-                  <td>{event.reason_code}</td>
+                  <td>
+                    <Reason code={event.reason_code} />
+                  </td>
                 </tr>
               ))}
             </tbody>

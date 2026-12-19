@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { Badge, Empty, ErrorBanner, Json, Time } from "../components";
+import { Badge, Empty, ErrorBanner, Json, Reason, Time } from "../components";
 import { can } from "../roles";
 import { useSession } from "../session";
 import type { AuditEvent, Page } from "../types";
@@ -125,7 +125,9 @@ export function Audit() {
                   <td>
                     <Badge value={event.outcome} />
                   </td>
-                  <td>{event.reason_code}</td>
+                  <td>
+                    <Reason code={event.reason_code} />
+                  </td>
                   <td>{event.actor_type}</td>
                   <td className="mono">
                     <Link to={`/audit?correlation_id=${event.correlation_id}`} onClick={(e) => e.stopPropagation()}>
@@ -151,6 +153,12 @@ export function Audit() {
                             <dd>
                               <Link to={`/tools/${event.tool_id}`}>{event.tool_id}</Link>
                             </dd>
+                          </>
+                        )}
+                        {typeof event.metadata["requested_tool"] === "string" && (
+                          <>
+                            <dt>Requested tool</dt>
+                            <dd className="mono">{event.metadata["requested_tool"]}</dd>
                           </>
                         )}
                         {event.resource_type && (

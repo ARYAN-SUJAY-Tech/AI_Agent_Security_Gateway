@@ -19,7 +19,9 @@ Invocation order (ADR 0006, 0008, 0009):
    reconciler later closes the dispatch.
 
 Unknown tools and denied calls return the same message, so tool existence is
-not revealed across or within tenants.
+not revealed across or within tenants. The real reason (unknown, disabled,
+quarantined, ...) is recorded for administrators as a denied
+``authorization.decision``.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -109,6 +112,10 @@ MSG_WITHHELD = (
 )
 MSG_GATEWAY_ERROR = "Tool invocation could not be completed."
 
+# Requested names are untrusted; only well-formed ones are written to the audit
+# trail, and never one that looks like a misplaced agent credential (I-6).
+_AUDITABLE_NAME = re.compile(r"(?!.*asg_live_)[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+
 _AUDIT_OUTCOME: dict[str, str] = {
     "succeeded": "success",
     "failed": "failure",
@@ -126,6 +133,7 @@ class _Invocation:
     tool_version_id: uuid.UUID | None = None
     resource_type: str | None = None
     resource_id: str | None = None
+    arguments: dict[str, Any] = field(default_factory=dict)
     dispatched: bool = False
     finished: bool = False
     trace: InvocationTrace = field(default_factory=InvocationTrace)
@@ -327,10 +335,11 @@ class MCPGateway:
         raw_arguments = params.arguments if params.arguments is not None else {}
         if not isinstance(raw_arguments, dict):
             return self._error(MSG_INVALID_ARGUMENTS, invocation)
+        invocation.arguments = raw_arguments
 
         approved = await self._load_tool(principal.organization_id, params.name)
         if approved is None:
-            return self._error(MSG_NOT_AVAILABLE, invocation)
+            return await self._refuse_unavailable(invocation, params.name)
         tool, version, upstream = approved.tool, approved.version, approved.upstream
         invocation.tool_id = tool.id
         invocation.tool_version_id = version.id
@@ -460,6 +469,66 @@ class MCPGateway:
             return None
         tool, version, upstream = row
         return _ApprovedTool(tool=tool, version=version, upstream=upstream)
+
+    async def _refuse_unavailable(self, invocation: _Invocation, name: str) -> CallToolResult:
+        """Record why a tool cannot be called, then refuse without revealing it."""
+        organization_id = invocation.principal.organization_id
+        try:
+            async with self._session_factory()() as session:
+                row = (
+                    await session.execute(
+                        select(Tool.id, Tool.status, ToolVersion, UpstreamServer.status)
+                        .join(UpstreamServer, UpstreamServer.id == Tool.upstream_server_id)
+                        .outerjoin(ToolVersion, ToolVersion.id == Tool.active_version_id)
+                        .where(Tool.organization_id == organization_id, Tool.public_name == name)
+                    )
+                ).one_or_none()
+                version: ToolVersion | None = None
+                if row is None:
+                    reason_code = "TOOL_UNKNOWN"
+                else:
+                    invocation.tool_id, tool_status, version, upstream_status = row
+                    if version is not None and version.state == "quarantined":
+                        reason_code = "TOOL_QUARANTINED"
+                    elif tool_status != "active":
+                        reason_code = "TOOL_DISABLED"
+                    elif upstream_status != "active":
+                        reason_code = "UPSTREAM_DISABLED"
+                    elif version is None or version.state != "active":
+                        reason_code = "TOOL_NOT_ACTIVATED"
+                    else:  # became available since the first lookup
+                        reason_code = "TOOL_NOT_AVAILABLE"
+                if version is not None:
+                    invocation.tool_version_id = version.id
+                    try:
+                        # Only its hash is stored, as for any other decision.
+                        invocation.resource_id = resolve_resource_id(
+                            version.configuration, invocation.arguments
+                        )
+                    except ResourceResolutionError:
+                        pass
+                session.add(
+                    self._event(
+                        invocation,
+                        event_type="authorization.decision",
+                        outcome="denied",
+                        reason_code=reason_code,
+                        metadata={
+                            "requested_tool": name if _AUDITABLE_NAME.fullmatch(name) else None
+                        },
+                    )
+                )
+                await session.commit()
+        except Exception:
+            logger.critical(
+                "A refused tool call could not be recorded",
+                extra={
+                    "event": "asg.alert.authorization_audit_failed",
+                    "correlation_id": str(invocation.correlation_id),
+                },
+            )
+            return self._error(MSG_GATEWAY_ERROR, invocation)
+        return self._error(MSG_NOT_AVAILABLE, invocation)
 
     async def _prepare_target(
         self, invocation: _Invocation, upstream: UpstreamServer
